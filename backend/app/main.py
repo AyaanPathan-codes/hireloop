@@ -1,3 +1,6 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +11,23 @@ from app.routers import auth, health, profile, resumes
 
 settings = get_settings()
 
-app = FastAPI(title="Hireloop API", version="0.2.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    worker = None
+    if settings.run_worker_in_api:
+        from app.workers.runner import start_in_background
+
+        logging.getLogger("hireloop.worker").setLevel(logging.INFO)
+        worker = start_in_background()
+    yield
+    if worker:
+        thread, stop = worker
+        stop.set()
+        thread.join(timeout=5)
+
+
+app = FastAPI(title="Hireloop API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

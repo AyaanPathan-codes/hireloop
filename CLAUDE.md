@@ -277,7 +277,7 @@ Frontend variables use the `VITE_` prefix (`VITE_SUPABASE_URL`, `VITE_SUPABASE_A
 
 - **Local:** Postgres via Supabase project (free), `uvicorn app.main:app --reload`, `npm run dev`.
 - **Backend on Render:** Docker web service using `backend/Dockerfile` (includes LaTeX). Start with the smallest paid instance, because the free tier sleeps and loses its disk. Health check: `/api/v1/health`.
-- **Worker:** a second Render service running `python -m app.workers.runner` from the same image.
+- **Worker:** runs as a thread inside the API (`RUN_WORKER_IN_API=true`, default), so one Render service is enough at launch. When load grows, set it to false and run `python -m app.workers.runner` as a second service.
 - **Frontend on Cloudflare Pages:** build `npm run build`, output `dist/`.
 - **Migrations:** `alembic upgrade head` runs as part of the deploy step, before the new version starts.
 - **Staging:** a second Supabase project and Render service, used for Razorpay test mode and manual testing.

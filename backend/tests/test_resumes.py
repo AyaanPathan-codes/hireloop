@@ -80,7 +80,13 @@ def test_llm_openai_compatible_provider():
 
     llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
     assert seen["url"] == "https://api.example/v1/chat/completions" and seen["auth"] == "Bearer k"
-    assert seen["body"]["response_format"]["type"] == "json_schema"
+    rf = seen["body"]["response_format"]
+    assert rf["type"] == "json_schema" and rf["json_schema"]["strict"] is True
+    root = rf["json_schema"]["schema"]
+    assert root["additionalProperties"] is False and set(root["required"]) == set(root["properties"])
+    assert root["properties"]["full_name"]["type"] == ["string", "null"]  # nullable without anyOf
+    edu = root["properties"]["education"]["items"]
+    assert edu["additionalProperties"] is False and "default" not in json.dumps(root)
 
 
 # ---- text extraction ------------------------------------------------------------------------

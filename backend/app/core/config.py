@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_timeout_seconds: float = 300
 
+    # Run the background worker as a thread inside the API (one service = cheapest hosting).
+    run_worker_in_api: bool = True
+
     # File storage. Without a service role key, files go to a local folder (dev only).
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "resumes"

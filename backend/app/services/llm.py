@@ -54,6 +54,24 @@ def _inline_refs(schema: dict) -> dict:
     return walk(schema)
 
 
+def _strict_schema(node):
+    """OpenAI-style strict mode (OpenAI, Groq): no extra keys, nullable as type lists, no defaults."""
+    if isinstance(node, list):
+        return [_strict_schema(v) for v in node]
+    if not isinstance(node, dict):
+        return node
+    node = {k: _strict_schema(v) for k, v in node.items() if k != "default"}
+    variants = node.get("anyOf")
+    if variants and len(variants) == 2 and {"type": "null"} in variants:
+        other = next(v for v in variants if v != {"type": "null"})
+        if isinstance(other.get("type"), str) and other["type"] not in ("object", "array"):
+            node.pop("anyOf")
+            node.update({**other, "type": [other["type"], "null"]})
+    if node.get("type") == "object" or "properties" in node:
+        node["additionalProperties"] = False
+    return node
+
+
 def _call_ollama(s: Settings, system: str, user: str, schema: dict, client: httpx.Client) -> str:
     res = client.post(f"{s.llm_base_url.rstrip('/')}/api/chat", json={
         "model": s.llm_model,
@@ -74,8 +92,10 @@ def _call_openai_compat(s: Settings, system: str, user: str, schema: dict, clien
         json={
             "model": s.llm_model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": 0,
             "response_format": {"type": "json_schema",
-                                "json_schema": {"name": "output", "schema": schema}},
+                                "json_schema": {"name": "output", "strict": True,
+                                                "schema": _strict_schema(schema)}},
         },
     )
     res.raise_for_status()

@@ -62,16 +62,25 @@ function ParseStatus({ id, onRestart }) {
   const resume = useQuery({
     queryKey: ["resume", id],
     queryFn: () => getResume(id),
-    refetchInterval: (q) => (q.state.data?.status === "parsing" ? 2000 : false),
+    refetchInterval: (q) => (q.state.data && q.state.data.status !== "parsing" ? false : 2000),
+    refetchIntervalInBackground: true,
   });
   const r = resume.data;
+  const [startedAt] = useState(() => Date.now());
+  const slow = Date.now() - startedAt > 90_000;
 
   if (!r || r.status === "parsing") {
     return (
       <div className="mt-6 rounded-xl border border-slate-200 p-8 text-center">
         <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-indigo-600" />
         <p className="mt-4 font-medium text-slate-800">Reading your resume...</p>
-        <p className="mt-1 text-sm text-slate-500">This can take a minute or two.</p>
+        <p className="mt-1 text-sm text-slate-500">This usually takes a few seconds.</p>
+        {slow && (
+          <p className="mt-3 text-sm text-amber-700">
+            This is taking longer than usual. Check that the backend is running; you can also leave this page and
+            come back later.
+          </p>
+        )}
       </div>
     );
   }

@@ -8,6 +8,7 @@ generate(prompt_name, schema, text) -> validated Pydantic object.
     openai_compat OpenAI, Groq, OpenRouter, ... (anything with /chat/completions), base URL incl. /v1
 """
 import json
+import time
 from pathlib import Path
 from typing import TypeVar
 
@@ -17,15 +18,38 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import Settings, get_settings
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
+# Output budget per prompt (tokens, including the model's reasoning). Smaller = cheaper and
+# lighter on per-minute token limits. Prompts not listed use LLM_MAX_OUTPUT_TOKENS.
+MAX_OUTPUT_TOKENS = {"extract_job": 3000, "match_skills": 3000}
+
 PROMPT_VERSIONS = {
     "parse_resume": "v3",
+    "extract_job": "v3",
+    "match_skills": "v1",
 }
 
 T = TypeVar("T", bound=BaseModel)
 
 
 class LLMError(Exception):
-    """The model could not produce valid output (after one retry) or the provider failed."""
+    """The model could not produce valid output (after one retry) or the provider failed.
+
+    `retryable`: a temporary provider problem (rate limit, outage, timeout); the job queue may try again later.
+    """
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+MAX_INLINE_WAIT = 20  # seconds: wait out a short rate limit instead of failing
+
+
+def _retry_after(res: httpx.Response) -> float | None:
+    try:
+        return float(res.headers.get("retry-after", ""))
+    except ValueError:
+        return None
 
 
 def load_prompt(name: str) -> tuple[str, str]:
@@ -41,7 +65,9 @@ def _inline_refs(schema: dict) -> dict:
         if isinstance(node, dict):
             if "$ref" in node:
                 return walk(defs[node["$ref"].split("/")[-1]])
-            out = {k: walk(v) for k, v in node.items() if k not in ("$defs", "title")}
+            # Drop "$defs" and Pydantic's "title" labels (strings), but never a property named "title".
+            out = {k: walk(v) for k, v in node.items()
+                   if k != "$defs" and not (k == "title" and isinstance(v, str))}
             if isinstance(out.get("properties"), dict):
                 # Make the model emit every field (null when absent) instead of silently skipping it.
                 # Pydantic defaults still apply when validating.
@@ -121,22 +147,31 @@ def generate(prompt_name: str, schema: type[T], text: str, *,
     if call is None:
         raise LLMError(f"Unknown LLM_PROVIDER {s.llm_provider!r}")
     _, system = load_prompt(prompt_name)
+    if prompt_name in MAX_OUTPUT_TOKENS:
+        s = s.model_copy(update={"llm_max_output_tokens": min(s.llm_max_output_tokens, MAX_OUTPUT_TOKENS[prompt_name])})
     json_schema = _inline_refs(schema.model_json_schema())
 
     last_error = ""
     with httpx.Client(timeout=s.llm_timeout_seconds, transport=transport) as client:
-        for _attempt in range(2):  # one retry on invalid output
+        for attempt in range(2):  # one retry on invalid output or a short rate limit
             try:
                 raw = call(s, system, text, json_schema, client)
             except httpx.HTTPStatusError as e:
                 # Provider-side JSON failures (e.g. output cut off) are worth one retry; auth/rate errors are not.
                 code = _error_code(e.response)
                 last_error = f"HTTP {e.response.status_code} {code}"
-                if e.response.status_code == 400 and code == "json_validate_failed":
+                status = e.response.status_code
+                if status == 400 and code == "json_validate_failed":
                     continue
+                if status == 429 or status >= 500:
+                    wait = _retry_after(e.response)
+                    if attempt == 0 and status == 429 and wait is not None and wait <= MAX_INLINE_WAIT:
+                        time.sleep(wait)
+                        continue
+                    raise LLMError(f"AI provider busy ({last_error})", retryable=True) from e
                 raise LLMError(f"AI provider request failed ({last_error})") from e
             except httpx.HTTPError as e:
-                raise LLMError(f"AI provider request failed ({type(e).__name__})") from e
+                raise LLMError(f"AI provider request failed ({type(e).__name__})", retryable=True) from e
             try:
                 return schema.model_validate(json.loads(raw))
             except json.JSONDecodeError:
@@ -145,4 +180,4 @@ def generate(prompt_name: str, schema: type[T], text: str, *,
                 # Field locations and messages only: never the values, which contain resume text.
                 problems = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors(include_input=False)]
                 last_error = f"{len(problems)} invalid field(s): {'; '.join(problems[:5])}"
-    raise LLMError(f"AI returned invalid output twice. {last_error}")
+    raise LLMError(f"AI returned invalid output twice. {last_error}", retryable="429" in last_error)

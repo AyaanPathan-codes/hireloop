@@ -68,6 +68,8 @@ def parse_task(payload: dict, db: Session) -> dict:
     except UnreadableResume as e:
         resume.status, resume.error = "failed", str(e)
     except llm.LLMError as e:
+        if e.retryable and not job_queue.is_last_attempt(payload):
+            raise  # rate limit / outage: the queue tries again in a minute or two
         log.warning("parse_resume %s failed: %s", resume.id, e)  # our own message: no resume text
         resume.status, resume.error = "failed", "We couldn't read this resume automatically. Please try again."
     db.commit()

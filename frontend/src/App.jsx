@@ -5,6 +5,9 @@ import ProtectedRoute from "./auth/ProtectedRoute.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Profile from "./pages/Profile.jsx";
 import ResumeUpload from "./pages/ResumeUpload.jsx";
+import Jobs from "./pages/Jobs.jsx";
+import JobNew from "./pages/JobNew.jsx";
+import JobDetail from "./pages/JobDetail.jsx";
 
 export default function App() {
   return (
@@ -20,6 +23,9 @@ export default function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/resume" element={<ResumeUpload />} />
+        <Route path="/jobs" element={<Jobs />} />
+        <Route path="/jobs/new" element={<JobNew />} />
+        <Route path="/jobs/:id" element={<JobDetail />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

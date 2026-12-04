@@ -1,0 +1,52 @@
+"""Fit label for one user and one job (CLAUDE.md core rule 4).
+
+Compares the job's required years with the user's years, and the share of required skills
+the user has. Which skills the user has is decided in services/matching.py (rules, then the LLM).
+"""
+from dataclasses import dataclass, field
+
+GOOD, STRETCH, NOT_YET = "Good fit", "Stretch: worth applying", "Not for you yet"
+
+
+@dataclass
+class Fit:
+    label: str
+    reasons: list[str] = field(default_factory=list)
+    have: list[str] = field(default_factory=list)      # required skills the profile shows
+    missing: list[str] = field(default_factory=list)   # required skills with no evidence
+    ask: list[str] = field(default_factory=list)       # related evidence: the user should confirm
+
+
+def compute(user_years: float | None, job_min: float | None, required: list[list[tuple[str, str]]]) -> Fit:
+    """`required` is one list per requirement of [(display_name, status)], status have | ask | gap.
+    A list with several entries is a set of alternatives ("Java or Go"): any one of them meets it.
+    A requirement to confirm (`ask`) counts half."""
+    years = float(user_years or 0)
+    have, missing, ask = [], [], []
+    for group in required:
+        owned = [name for name, status in group if status == "have"]
+        maybe = [name for name, status in group if status == "ask"]
+        if owned:
+            have.extend(owned)
+        elif maybe:
+            ask.append(" or ".join(maybe))
+        else:
+            missing.append(" or ".join(name for name, _ in group))
+    met = len(required) - len(missing) - len(ask)
+    share = (met + 0.5 * len(ask)) / len(required) if required else None
+    gap = float(job_min) - years if job_min is not None else 0.0
+
+    reasons = []
+    if job_min is not None:
+        reasons.append(f"Asks for {float(job_min):g}+ years; you have {years:g}.")
+    if required:
+        line = f"You have {met} of {len(required)} required skills"
+        reasons.append(line + (f"; {len(ask)} more to confirm." if ask else "."))
+
+    if gap <= 0.5 and (share is None or share >= 0.6):
+        label = GOOD
+    elif gap <= 2 and (share is None or share >= 0.3):
+        label = STRETCH
+    else:
+        label = NOT_YET
+    return Fit(label, reasons, have, missing, ask)

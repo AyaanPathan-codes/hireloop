@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getJob } from "../api/jobs.js";
+import { getJob, updateJob } from "../api/jobs.js";
 import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
 
 export default function JobDetail() {
@@ -11,6 +12,7 @@ export default function JobDetail() {
     refetchInterval: (q) => (q.state.data?.analysis_status === "pending" ? 2000 : false),
   });
   const j = job.data;
+  const [editing, setEditing] = useState(false);
 
   if (job.isError) return <main className="mx-auto max-w-4xl px-4 py-8 text-red-600">{job.error.message}</main>;
   if (!j) return <main className="mx-auto max-w-4xl px-4 py-8 text-slate-500">Loading...</main>;
@@ -22,10 +24,21 @@ export default function JobDetail() {
     <main className="mx-auto max-w-4xl px-4 py-8">
       <Link to="/jobs" className="text-sm text-slate-500 hover:text-slate-800">← Jobs</Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium text-slate-900">{j.title || "Untitled job"}</h1>
-          <p className="text-slate-500">{[j.company, j.location].filter(Boolean).join(" · ")}</p>
-        </div>
+        {editing ? (
+          <BasicsForm job={j} onDone={() => setEditing(false)} />
+        ) : (
+          <div>
+            <h1 className={`text-2xl font-medium ${j.title ? "text-slate-900" : "text-slate-400"}`}>
+              {j.title || (j.analysis_status === "pending" ? "Reading job..." : "Untitled job")}
+            </h1>
+            <p className="text-slate-500">{[j.company, j.location].filter(Boolean).join(" · ")}</p>
+            {j.editable && j.analysis_status !== "pending" && (
+              <button onClick={() => setEditing(true)} className="mt-1 text-sm text-indigo-600 hover:underline">
+                {j.title && j.company ? "Edit details" : "Add the missing title or company"}
+              </button>
+            )}
+          </div>
+        )}
         {j.source_url && (
           <a href={j.source_url} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline">
             Open original post ↗
@@ -78,6 +91,37 @@ export default function JobDetail() {
         </aside>
       </div>
     </main>
+  );
+}
+
+function BasicsForm({ job, onDone }) {
+  const [form, setForm] = useState({ title: job.title ?? "", company: job.company ?? "", location: job.location ?? "" });
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: () => updateJob(job.id, form),
+    onSuccess: (updated) => {
+      qc.setQueryData(["job", job.id], updated);
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      onDone();
+    },
+  });
+  const input = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  return (
+    <form className="w-full max-w-xl space-y-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <input className={`${input} text-base font-medium`} placeholder="Job title" value={form.title} onChange={set("title")} autoFocus />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input className={input} placeholder="Company" value={form.company} onChange={set("company")} />
+        <input className={input} placeholder="City" value={form.location} onChange={set("location")} />
+      </div>
+      {save.isError && <p className="text-sm text-red-600">{save.error.message}</p>}
+      <div className="flex gap-3">
+        <button disabled={save.isPending} className="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+          {save.isPending ? "Saving..." : "Save"}
+        </button>
+        <button type="button" onClick={onDone} className="text-sm text-slate-600 hover:text-slate-900">Cancel</button>
+      </div>
+    </form>
   );
 }
 

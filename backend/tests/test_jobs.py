@@ -177,3 +177,14 @@ def test_rate_limited_job_retries_then_fails_on_last_attempt(client, auth, db_se
         for bj in db.query(BackgroundJob).all():  # skip the backoff wait
             bj.run_after = datetime.now(timezone.utc) - timedelta(seconds=1)
         db.commit()
+
+
+def test_edit_title_company_city(client, auth, make_token, fake_llm):
+    jid = paste(client, auth).json()["id"]
+    res = client.patch(f"/api/v1/jobs/{jid}", json={"title": "  Senior Backend Engineer ", "location": ""}, headers=auth)
+    assert res.status_code == 200
+    job = res.json()
+    assert job["title"] == "Senior Backend Engineer" and job["location"] is None and job["editable"]
+    assert job["experience_label"] == "fresher"  # "0-1 years" in the text still wins over "Senior"
+    other = {"Authorization": f"Bearer {make_token(sub=OTHER)}"}
+    assert client.patch(f"/api/v1/jobs/{jid}", json={"title": "x"}, headers=other).status_code == 404

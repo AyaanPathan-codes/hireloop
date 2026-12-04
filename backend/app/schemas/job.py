@@ -39,6 +39,14 @@ class ManualJobIn(BaseModel):
         return v or None
 
 
+class JobBasicsIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str | None = Field(default=None, max_length=300)
+    company: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=200)
+
+
 class JobUrlIn(BaseModel):
     url: Annotated[str, Field(min_length=8, max_length=1000)]
 
@@ -74,6 +82,7 @@ class JobSummary(BaseModel):
 
 class JobDetail(JobSummary):
     description: str
+    editable: bool = False  # added by this user, so title/company/city can be fixed
     source_url: str | None
     skills: list[JobSkillOut]
 

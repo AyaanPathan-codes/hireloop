@@ -9,7 +9,7 @@ import json
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
 
@@ -22,7 +22,6 @@ MAX_REDIRECTS = 4
 MAX_TEXT = 20_000
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; HireloopJobReader/1.0)",
            "Accept": "text/html,application/json;q=0.9,*/*;q=0.8"}
-REFUSED_HOSTS = ("linkedin.com", "naukri.com", "indeed.com", "indeed.co.in", "glassdoor.com", "glassdoor.co.in")
 
 
 class JobUrlError(Exception):
@@ -39,6 +38,34 @@ class FetchedJob:
     title: str | None = None
     company: str | None = None
     location: str | None = None
+
+
+REFUSED_NAMES = {"linkedin.com": "LinkedIn", "naukri.com": "Naukri", "indeed.com": "Indeed", "indeed.co.in": "Indeed",
+                 "glassdoor.com": "Glassdoor", "glassdoor.co.in": "Glassdoor"}
+
+
+def refused_site(url: str) -> str | None:
+    """'LinkedIn' etc. for sites we never fetch from the server (the user pastes the text)."""
+    host = (urlsplit(url.strip()).hostname or "").lower()
+    return next((name for h, name in REFUSED_NAMES.items() if host == h or host.endswith("." + h)), None)
+
+
+def canonical_url(url: str) -> str:
+    """One spelling per job link, so the same job isn't added twice:
+    linkedin.com/jobs/search?currentJobId=123 and linkedin.com/jobs/view/some-title-123 -> linkedin.com/jobs/view/123/.
+    Other links lose their query string only for known job boards (tracking parameters)."""
+    url = url.strip()
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        job_id = (parse_qs(parts.query).get("currentJobId") or [None])[0]
+        if not job_id and (m := re.search(r"/jobs/view/(?:[^/]*?-)?(\d{6,})", parts.path)):
+            job_id = m.group(1)
+        if job_id and job_id.isdigit():
+            return f"https://www.linkedin.com/jobs/view/{job_id}/"
+    if refused_site(url) or host in ("boards.greenhouse.io", "job-boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com"):
+        return f"{parts.scheme}://{host}{parts.path.rstrip('/')}"
+    return url
 
 
 # ---- HTML -> text ---------------------------------------------------------------------------
@@ -207,9 +234,9 @@ def fetch(url: str, transport: httpx.BaseTransport | None = None, resolver=_reso
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise JobUrlError("INVALID_URL", "Enter a link that starts with http:// or https://")
     host = parts.hostname.lower()
-    if any(host == h or host.endswith("." + h) for h in REFUSED_HOSTS):
-        raise JobUrlError("NEEDS_PASTE", "We can't read LinkedIn, Naukri, Indeed or Glassdoor links. "
-                                         "Copy the job description from the page and paste it instead.")
+    if site := refused_site(url):
+        raise JobUrlError("NEEDS_PASTE", f"{site} doesn't allow apps to read its job pages. "
+                                         "Open the job, copy the description and paste it here.")
     segs = [s for s in parts.path.split("/") if s]
     try:
         with httpx.Client(timeout=TIMEOUT, headers=HEADERS, follow_redirects=False, transport=transport) as c:

@@ -187,6 +187,8 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `GET /jobs?q=&location=&level=&page=` (full-text search, filters)
 - `GET /jobs/{id}`
 - `POST /jobs/manual` (paste a job description; a `manual` job is created)
+- `POST /jobs/from-url` with `{url}`: reads Greenhouse / Lever / Ashby through their public APIs, other career pages through JSON-LD or page text. LinkedIn, Naukri, Indeed and Glassdoor are never fetched: the UI asks the user to copy the text, and the link is saved (canonical form) so the same job isn't added twice.
+- `PATCH /jobs/{id}` with `{title, company, location}`: only for jobs the user added
 - `POST /jobs/{id}/analyze` returns `{match_score, have, ask, gap, fit_label, fit_warning}`, using the cache in `job_analyses` when it's available
 
 **Skill confirmation**

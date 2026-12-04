@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
-from app.schemas.job import JobDetail, JobPage, JobUrlIn, ManualJobIn
+from app.schemas.job import JobBasicsIn, JobDetail, JobPage, JobUrlIn, ManualJobIn
 from app.services import job_url
 from app.services import jobs as svc
 from app.services.profile import ensure_user
@@ -32,7 +32,7 @@ def paste_job(data: ManualJobIn, user: CurrentUser = Depends(get_current_user), 
 def job_from_url(data: JobUrlIn, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """Read the post behind a link (public job-board APIs or the page itself), then same as a paste."""
     u = ensure_user(db, user.id, user.email)
-    existing = svc.find_by_url(db, u, data.url.strip())
+    existing = svc.find_by_url(db, u, job_url.canonical_url(data.url))
     if existing:
         return svc.get_detail(db, u, existing.id)
     try:
@@ -43,6 +43,15 @@ def job_from_url(data: JobUrlIn, user: CurrentUser = Depends(get_current_user), 
                                                company=fetched.company, location=fetched.location,
                                                source_url=data.url.strip()))
     return svc.get_detail(db, u, job.id)
+
+
+@router.patch("/{job_id}", response_model=JobDetail)
+def edit_job(job_id: uuid.UUID, data: JobBasicsIn, user: CurrentUser = Depends(get_current_user),
+             db: Session = Depends(get_db)):
+    u = ensure_user(db, user.id, user.email)
+    if svc.update_basics(db, u, job_id, data) is None:
+        raise AppError("NOT_FOUND", "Job not found.", status=404)
+    return svc.get_detail(db, u, job_id)
 
 
 @router.get("/{job_id}", response_model=JobDetail)

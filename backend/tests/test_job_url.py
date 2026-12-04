@@ -122,3 +122,30 @@ def test_endpoint_creates_job_once_per_link(client, auth, monkeypatch):
 def test_endpoint_error_shape(client, auth):
     res = client.post("/api/v1/jobs/from-url", json={"url": "https://www.linkedin.com/jobs/view/1"}, headers=auth)
     assert res.status_code == 422 and res.json()["error"]["code"] == "NEEDS_PASTE"
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("https://www.linkedin.com/jobs/view/4012345678/?refId=abc&trackingId=x", "https://www.linkedin.com/jobs/view/4012345678/"),
+    ("https://in.linkedin.com/jobs/view/backend-developer-at-acme-4012345678?trk=public", "https://www.linkedin.com/jobs/view/4012345678/"),
+    ("https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=python", "https://www.linkedin.com/jobs/view/4012345678/"),
+    ("https://www.naukri.com/job-listings-sde-acme-pune-0-to-2-years-031224500123?src=jobsearchDesk", "https://www.naukri.com/job-listings-sde-acme-pune-0-to-2-years-031224500123"),
+    ("https://jobs.lever.co/acme/abc-1/?lever-source=LinkedIn", "https://jobs.lever.co/acme/abc-1"),
+    ("https://careers.acme.in/job?id=7", "https://careers.acme.in/job?id=7"),  # unknown sites keep their query
+])
+def test_canonical_url(url, expected):
+    assert job_url.canonical_url(url) == expected
+
+
+def test_refused_site_names():
+    assert job_url.refused_site("https://in.linkedin.com/jobs/view/1") == "LinkedIn"
+    assert job_url.refused_site("https://www.naukri.com/job-listings-x") == "Naukri"
+    assert job_url.refused_site("https://jobs.lever.co/a/b") is None
+
+
+def test_pasted_text_with_same_linkedin_link_is_one_job(client, auth):
+    desc = "Backend Developer at Acme, Pune. Python, Django, PostgreSQL. 0-2 years of experience required. " * 2
+    a = client.post("/api/v1/jobs/manual", headers=auth, json={
+        "description": desc, "source_url": "https://www.linkedin.com/jobs/view/4012345678/?trk=a"}).json()
+    b = client.post("/api/v1/jobs/manual", headers=auth, json={
+        "description": desc + " (copied again)", "source_url": "https://www.linkedin.com/jobs/search/?currentJobId=4012345678"}).json()
+    assert a["id"] == b["id"] and a["source_url"] == "https://www.linkedin.com/jobs/view/4012345678/"

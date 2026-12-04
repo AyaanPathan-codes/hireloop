@@ -83,7 +83,9 @@ function JobCard({ job }) {
     <Link to={`/jobs/${job.id}`} className="block rounded-xl border border-slate-200 p-4 transition hover:border-indigo-300 hover:shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="truncate font-medium text-slate-900">{job.title || "Untitled job"}</p>
+          <p className={`truncate font-medium ${job.title ? "text-slate-900" : "text-slate-400"}`}>
+            {job.title || (job.analysis_status === "pending" ? "Reading job..." : "Untitled job")}
+          </p>
           <p className="truncate text-sm text-slate-500">{[job.company, job.location].filter(Boolean).join(" · ") || "Company not stated"}</p>
         </div>
         <FitBadge fit={job.fit} status={job.analysis_status} />

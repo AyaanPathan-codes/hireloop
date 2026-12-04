@@ -8,8 +8,8 @@ from sqlalchemy import Select, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Job, JobSkill, Profile, User
-from app.schemas.job import ExtractedJob, FitOut, JobDetail, JobPage, JobSkillOut, JobSummary, ManualJobIn
-from app.services import experience, fit, job_queue, llm
+from app.schemas.job import ExtractedJob, FitOut, JobBasicsIn, JobDetail, JobPage, JobSkillOut, JobSummary, ManualJobIn
+from app.services import experience, fit, job_queue, job_url, llm
 from app.services.profile import get_or_create_skills, profile_skill_names
 from app.services.skills import normalize
 
@@ -46,6 +46,10 @@ def find_by_url(db: Session, user: User, url: str) -> Job | None:
 
 
 def create_manual(db: Session, user: User, data: ManualJobIn) -> Job:
+    if data.source_url:
+        data.source_url = job_url.canonical_url(data.source_url)
+        if (same_link := find_by_url(db, user, data.source_url)) is not None:
+            return same_link
     digest = description_hash(data.description)
     source_id = f"{user.id}:{digest[:40]}"
     existing = db.scalar(select(Job).where(Job.source == "manual", Job.source_id == source_id))
@@ -111,6 +115,19 @@ def extract_task(payload: dict, db: Session) -> dict:
     return {"status": "ready", "skills": len(job.skills)}
 
 
+def update_basics(db: Session, user: User, job_id: uuid.UUID, data: JobBasicsIn) -> Job | None:
+    """Fix the title, company or city of a job the user added. Shared (fetched) jobs are read-only."""
+    job = db.scalar(select(Job).where(Job.id == job_id, Job.created_by == user.id))
+    if job is None:
+        return None
+    for field in data.model_fields_set:
+        setattr(job, field, getattr(data, field) or None)
+    if "title" in data.model_fields_set:
+        _apply_experience(job, experience.detect(job.title or "", job.description))
+    db.commit()
+    return job
+
+
 # ---- reading ------------------------------------------------------------------------------
 
 @dataclass
@@ -159,6 +176,7 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
     skills = sorted(job.skills, key=lambda js: (js.importance != "required", js.skill.name.lower()))
     return JobDetail(
         **_summary_fields(job, ctx), description=job.description, source_url=job.source_url,
+        editable=job.created_by == user.id,
         skills=[JobSkillOut(name=js.skill.name, importance=js.importance, alt_group=js.alt_group,
                             have=js.skill.normalized_name in ctx.skill_keys) for js in skills],
     )

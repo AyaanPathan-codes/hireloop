@@ -7,3 +7,4 @@ dist/
 .pytest_cache/
 .claude/settings.local.json
 .storage/
+backend/.agents/

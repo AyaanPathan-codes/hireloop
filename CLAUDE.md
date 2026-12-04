@@ -1,0 +1,333 @@
+# Hireloop: project guide
+
+This file is read automatically by Claude Code. Keep it up to date when decisions change.
+
+## 1. What we are building
+
+A web app for students and freshers to:
+- upload a resume (or fill it in as a form) and keep one structured profile
+- save or paste a job, see how well they match, and see whether it is fresher-friendly or experienced
+- get a tailored resume, 1 or 2 pages, as PDF or editable LaTeX
+- be asked before any skill is added: skills they don't have are never added silently
+- track applications on a kanban board, with follow-up reminders
+- buy credits with Razorpay (UPI, cards, netbanking)
+
+Out of scope for now: Chrome extension, AI mock interviews, college admin portal, monthly subscriptions. They come later.
+
+## 2. Decisions (locked unless we change them)
+
+| Area | Decision |
+|---|---|
+| Frontend | React + Vite, **JavaScript** (no TypeScript yet), Tailwind CSS, shadcn/ui, React Router, TanStack Query |
+| Backend | **Python FastAPI**, SQLAlchemy 2.x, Alembic migrations, Pydantic v2 |
+| Database | **PostgreSQL on Supabase** with pgvector and full-text search. One database for everything. |
+| Auth | **Supabase Auth**: Google login and email OTP. The backend only verifies tokens. |
+| File storage | Supabase Storage (uploaded resumes, generated PDFs, `.tex` files) |
+| AI | LLM API (GPT-5 mini to start) behind one wrapper module `app/services/llm.py`, so providers can be swapped |
+| Resume output | LaTeX templates, compiled with `pdflatex` in a sandbox. Engine already built in `resume_engine/`. |
+| Payments | **Razorpay**: Orders, Checkout, webhooks. One-time credit packs only at launch. |
+| Email | Resend (free tier) |
+| Job sources | Adzuna API, public Greenhouse / Lever / Ashby boards, and jobs users paste themselves |
+| Hosting | Frontend: Cloudflare Pages. Backend: Render (Docker, because LaTeX needs to be installed). DB, auth, storage: Supabase. |
+| Monitoring | Sentry (errors), PostHog (usage) |
+
+Never scrape LinkedIn or Naukri from the server. It breaks their terms and gets blocked.
+
+## 3. System overview
+
+```
+React (Cloudflare Pages)
+   │  REST JSON, Authorization: Bearer <Supabase JWT>
+   ▼
+FastAPI (Render, Docker)
+   ├── routers   : auth, profile, resumes, jobs, matching, tailoring, applications, credits, payments
+   ├── services  : llm, matching, experience_detector, resume_engine (LaTeX), job_fetcher,
+   │               credits, razorpay, storage, email
+   ├── workers   : background jobs (job fetcher, resume build, email), polled from a `jobs` table
+   │
+   ├──► PostgreSQL (Supabase): data, full-text search, pgvector, credit ledger, payments
+   ├──► Supabase Storage: resume files and PDFs
+   ├──► LLM API
+   ├──► Razorpay API (create order) + Razorpay webhook (payment captured)
+   └──► Resend (email)
+
+Supabase Auth issues the JWT. The frontend uses the Supabase JS client to log in and sends the token to FastAPI.
+FastAPI checks the token signature, then reads the user id from the `sub` claim.
+```
+
+## 4. Folder structure
+
+```
+hireloop/
+├── CLAUDE.md                  this file
+├── docs/                      extra notes (decisions, API examples)
+├── frontend/                  React + Vite (JavaScript)
+│   ├── src/
+│   │   ├── main.jsx
+│   │   ├── App.jsx            routes
+│   │   ├── api/               one file per backend area (client.js, jobs.js, resumes.js, ...)
+│   │   ├── auth/              Supabase client, login page, protected route
+│   │   ├── pages/             Dashboard, Profile, Jobs, JobDetail, Tailor, Tracker, Credits, Settings
+│   │   ├── components/        shared UI (buttons, cards, skill-check dialog, PDF preview)
+│   │   └── hooks/             TanStack Query hooks
+│   └── package.json
+├── backend/
+│   ├── app/
+│   │   ├── main.py            FastAPI app, router registration, CORS, error handlers
+│   │   ├── core/              config.py (env vars), security.py (JWT verify), db.py (session), errors.py
+│   │   ├── models/            SQLAlchemy tables, one file per area
+│   │   ├── schemas/           Pydantic request and response models
+│   │   ├── routers/           HTTP endpoints only, no business logic
+│   │   ├── services/          all business logic lives here
+│   │   │   ├── llm.py
+│   │   │   ├── matching.py
+│   │   │   ├── experience.py          fresher / experienced detection
+│   │   │   ├── resume_engine/         copied from resume_engine/ (engine.py, templates/)
+│   │   │   ├── job_fetcher.py
+│   │   │   ├── credits.py
+│   │   │   ├── razorpay_service.py
+│   │   │   ├── storage.py
+│   │   │   └── email.py
+│   │   └── workers/           job runner loop and task handlers
+│   ├── alembic/               migrations
+│   ├── tests/                 pytest
+│   ├── requirements.txt
+│   └── Dockerfile
+└── .env.example               variable names only, never real values
+```
+
+Rules:
+- Routers stay thin. They validate input, call a service, return a schema.
+- Services never import FastAPI objects.
+- Frontend never talks to Supabase tables directly. Everything goes through FastAPI, so credit and payment rules can't be bypassed.
+
+## 5. Database (one PostgreSQL)
+
+All primary keys are `uuid`. Every table has `created_at timestamptz default now()`. Tables with user data have `user_id uuid` referencing `auth.users` (or `users.id`, see below).
+
+**users**: `id` (same as Supabase auth user id), `email`, `full_name`, `plan` (`free` | `paid`), `created_at`
+
+**profiles**: `user_id` (PK, FK users), `headline`, `phone`, `location`, `summary`, `years_experience numeric`, `experience_level` (`fresher` | `junior` | `mid` | `senior`), `updated_at`
+
+**profile_links**: `id`, `user_id`, `label` (LinkedIn, GitHub, LeetCode, Portfolio, Live demo, ...), `url`, `project_id` (nullable: null means a header link)
+
+**education**: `id`, `user_id`, `degree`, `institution`, `score`, `start_date`, `end_date`
+
+**experiences**: `id`, `user_id`, `role`, `company`, `location`, `start_date`, `end_date` (nullable = current), `sort_order`
+
+**experience_bullets**: `id`, `experience_id`, `text`, `priority int` (0–100), `sort_order`
+
+**projects**: `id`, `user_id`, `name`, `description`, `sort_order`
+
+**project_bullets**: `id`, `project_id`, `text`, `priority int`, `sort_order`
+
+**skills** (global master list): `id`, `name`, `normalized_name` (unique, lowercase, no dots or spaces: "reactjs" = "react.js" = "react"), `category`, `embedding vector(1536)`
+
+**user_skills**: `user_id`, `skill_id`, `source` (`resume` | `confirmed` | `declined`), `evidence` (where they used it: a project or internship id, or free text). Primary key: (`user_id`, `skill_id`).
+
+**resumes**: `id`, `user_id`, `original_file_path`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`)
+
+**jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id`, `source_url`, `company`, `title`, `location`, `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector`, `description_hash`, `fetched_at`. Unique: (`source`, `source_id`).
+
+**job_skills**: `job_id`, `skill_id`, `importance` (`required` | `nice_to_have`). Primary key: (`job_id`, `skill_id`).
+
+**job_analyses** (cache of the AI result per user and job): `user_id`, `job_id`, `match_score int`, `have_skills jsonb`, `ask_skills jsonb`, `gap_skills jsonb`, `fit_label text`, `created_at`. Unique: (`user_id`, `job_id`).
+
+**tailored_resumes**: `id`, `user_id`, `job_id`, `template` (`classic`), `pages int` (1 or 2), `layout_json jsonb` (which bullets were kept or cut), `pdf_path`, `tex_path`, `status` (`building` | `ready` | `failed`), `error`, `created_at`
+
+**applications** (tracker): `id`, `user_id`, `job_id` (nullable for jobs the user types in manually), `company`, `title`, `status` (`saved` | `applied` | `interview` | `offer` | `rejected`), `applied_at`, `follow_up_at`, `notes`, `tailored_resume_id` (nullable), `updated_at`
+
+**credit_ledger** (append-only): `id`, `user_id`, `amount int` (+ or −), `reason` (`signup_bonus` | `purchase` | `tailor_resume` | `refund` | `admin_adjust`), `ref_type`, `ref_id`, `balance_after int`, `created_at`. Unique on (`reason`, `ref_id`) for purchases and tailoring, so the same event can't be counted twice.
+
+**plans**: `id`, `code` (`pack_50`, `pack_150`, ...), `name`, `credits`, `price_paise int` (store money in paise, never floats), `active bool`
+
+**payments**: `id`, `user_id`, `plan_id`, `razorpay_order_id` (unique), `razorpay_payment_id` (unique, nullable), `amount_paise`, `status` (`created` | `paid` | `failed` | `refunded`), `raw_webhook jsonb`, `created_at`, `paid_at`
+
+**background_jobs**: `id`, `type` (`parse_resume` | `fetch_jobs` | `build_resume` | `send_email`), `payload jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int`, `run_after timestamptz`, `last_error`
+
+Credit balance is never stored as a number that gets edited. It is the sum of `credit_ledger.amount` for the user. Cache it in code if needed, but the ledger is the source of truth.
+
+## 6. Core rules (must hold in code)
+
+1. **Ask before adding a skill.** A skill the user doesn't have on their resume is never written to a resume unless they confirm it in the UI and say where they used it. Answers are stored in `user_skills`, so the question isn't asked again.
+2. **No invented experience.** The LLM may rewrite and reorder existing bullets. It may not add a job, project, date or skill that isn't in the profile or in a confirmed `user_skills` row.
+3. **Experience labels:** the rules come first (patterns like "0-2 years", "fresher", "trainee", "senior", "lead", "5+ years"). Call the LLM only when the description is vague. If the job says fresher but asks for 2+ years, set `fit_warning`.
+4. **Fit labels for the user:** `Good fit`, `Stretch: worth applying`, `Not for you yet`. Compare the job's required years with `profiles.years_experience` and the matched skill share.
+5. **Credits:** a tailoring costs 1 credit. Check the balance and deduct inside one database transaction, with a row lock (`SELECT ... FOR UPDATE`) on the user's ledger entries, so two requests can't spend the last credit twice.
+6. **Free plan:** 3 tailored resumes per calendar month, plus the signup bonus of 5 credits. Limits are enforced on the server only.
+7. **Money is in paise** (integers). Never trust a price sent from the browser; the server picks the price from `plans`.
+8. **Payment credits are added only from the webhook** (or after a verified signature check). Credits are never added because the browser says so.
+9. **Razorpay webhook** must verify the `X-Razorpay-Signature` header against the raw request body before reading the JSON. Handling is idempotent: the same event twice changes nothing.
+10. **Links** must be `http(s)://` or `mailto:`. Never put personal data in URLs or logs.
+11. **LaTeX safety:** all user text is escaped by `resume_engine`. Shell escape stays off. Each compile has a time limit and runs in a temp directory.
+12. **Personal data:** resumes and ID uploads are only visible to their owner. Signed URLs for downloads expire within 10 minutes.
+
+## 7. API endpoints (prefix `/api/v1`)
+
+Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorization: Bearer <token>`.
+
+**Profile**
+- `GET /me`, `PATCH /me`
+- `GET /profile`, `PUT /profile` (full profile in one request, which keeps the form simple)
+- `GET /profile/missing-info` returns the prompts: `[{field, message, required}]`
+- `POST /profile/check-links` runs the link check in the background and returns a job id
+
+**Resumes (upload and parse)**
+- `POST /resumes` (multipart PDF or DOCX) returns a `resume_id` and queues `parse_resume`
+- `GET /resumes/{id}` (status and parsed data)
+- `POST /resumes/{id}/apply-to-profile` copies parsed data into the profile tables
+
+**Jobs**
+- `GET /jobs?q=&location=&level=&page=` (full-text search, filters)
+- `GET /jobs/{id}`
+- `POST /jobs/manual` (paste a job description; a `manual` job is created)
+- `POST /jobs/{id}/analyze` returns `{match_score, have, ask, gap, fit_label, fit_warning}`, using the cache in `job_analyses` when it's available
+
+**Skill confirmation**
+- `POST /skills/confirm` with `{skill, decision: "confirmed"|"declined", evidence}`. For `confirmed`, `evidence` is required.
+
+**Tailoring**
+- `POST /tailor` with `{job_id, pages: 1|2, template: "classic"}`. Checks the balance and free quota, deducts 1 credit, creates `tailored_resumes` with status `building`, and queues `build_resume`. Returns the id.
+- `GET /tailor/{id}` (status, pages, the list of cut bullets)
+- `POST /tailor/{id}/rebuild` (changed content, or a different page count, does not charge again if it's the same tailored resume within 24 hours)
+- `GET /tailor/{id}/download?format=pdf|tex` returns a signed URL
+
+**Referral message**
+- `POST /jobs/{id}/referral-message` returns a draft. Doesn't cost credits.
+
+**Applications (tracker)**
+- `GET /applications`, `POST /applications`, `PATCH /applications/{id}`, `DELETE /applications/{id}`
+- `POST /applications/{id}/mark-applied` sets `applied_at`, `follow_up_at = now + 7 days`, and status `applied`
+
+**Credits and payments**
+- `GET /credits` (balance, free quota left, last 20 entries)
+- `GET /plans` (active packs, prices in rupees for display)
+- `POST /payments/orders` with `{plan_code}` returns `{razorpay_order_id, amount_paise, currency, key_id}`
+- `POST /payments/verify` with the Razorpay checkout response (order id, payment id, signature). Verifies the signature, but credits come from the webhook.
+- `POST /webhooks/razorpay`: the source of truth. Verifies the signature, then marks the payment paid and adds credits in one transaction.
+
+**Health**
+- `GET /health`
+
+Errors use one shape: `{"error": {"code": "INSUFFICIENT_CREDITS", "message": "...", "details": {}}}`.
+
+## 8. AI pipeline
+
+All LLM calls go through `services/llm.py`. It takes a prompt name, a version, and a JSON schema for the output, and validates the response with Pydantic. Invalid output is retried once, then the request fails with a clear message.
+
+1. **Resume parsing** (`parse_resume` task): extract text (pdfplumber for PDF, python-docx for DOCX), then the LLM returns the profile JSON. Store it in `resumes.parsed_json`. The user reviews it before it's applied to the profile.
+2. **Job skill extraction** (once per job, cached): skills with `required` / `nice_to_have`, plus the experience range.
+3. **Job analysis** (per user and job, cached in `job_analyses`): skill matching uses normalized names first, then pgvector similarity above a threshold, then the LLM only for leftovers.
+4. **Tailoring** (`build_resume` task): the LLM receives the profile, the job, and confirmed skills. It returns: which bullets to keep, a priority score for each bullet against this job, and rewritten bullets that keep the same facts. The engine then fits the result to 1 or 2 pages.
+5. **Referral message**: short, personal, under 80 words, no invented facts.
+
+Prompts live in `backend/app/services/prompts/` as versioned files. Changing a prompt means bumping its version.
+
+## 9. Razorpay flow (one-time credit packs)
+
+1. User picks a pack. Frontend calls `POST /payments/orders`.
+2. Backend creates a `payments` row with status `created` and calls Razorpay Orders API with the server-side price.
+3. Frontend opens Razorpay Checkout with the `order_id` and `key_id` (public key only; the secret never leaves the server).
+4. On success, frontend posts to `/payments/verify`. Backend checks the signature and shows "payment received, credits will appear shortly".
+5. Razorpay sends `payment.captured`. The webhook handler: verifies signature, looks up the order, sets `status = paid`, `razorpay_payment_id`, inserts a `credit_ledger` row (`reason = purchase`, `ref_id = payment.id`), all in one transaction. Duplicate events are ignored by the unique constraint.
+6. Refunds: a `payment.refunded` webhook inserts a negative ledger row and sets `status = refunded`.
+
+Razorpay test mode is used until the business is verified and KYC is complete. Keep test and live keys in separate environment variables.
+
+## 10. Environment variables (names only in `.env.example`)
+
+```
+APP_ENV=development
+DATABASE_URL=
+SUPABASE_URL=
+SUPABASE_JWT_AUDIENCE=authenticated
+SUPABASE_JWT_SECRET=          (or use JWKS URL, see note in security.py)
+SUPABASE_SERVICE_ROLE_KEY=    backend only
+SUPABASE_STORAGE_BUCKET=resumes
+LLM_PROVIDER=openai
+LLM_API_KEY=
+LLM_MODEL=gpt-5-mini
+ADZUNA_APP_ID=
+ADZUNA_APP_KEY=
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+RESEND_API_KEY=
+SENTRY_DSN=
+FRONTEND_URL=http://localhost:5173
+CORS_ORIGINS=http://localhost:5173
+```
+
+Frontend variables use the `VITE_` prefix (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, `VITE_RAZORPAY_KEY_ID`). The anon key is public by design; the service role key is never in the frontend.
+
+## 11. Security checklist
+
+- All queries filter by the authenticated `user_id`. Never trust a user id from the request body.
+- Input validation with Pydantic on every endpoint. Max sizes: resume upload 5 MB, pasted job description 20,000 characters.
+- Rate limits: login-related and tailoring endpoints per user (slowapi or a simple Postgres counter).
+- CORS allows only `FRONTEND_URL`.
+- Passwords are never stored by us (Supabase handles auth).
+- Logs never contain resume text, tokens, or full payment payloads.
+- Secrets only in environment variables. `.env` is in `.gitignore`.
+- Supabase Row Level Security is enabled on every table, as a second layer, even though the backend is the main gate.
+
+## 12. Deployment
+
+- **Local:** Postgres via Supabase project (free), `uvicorn app.main:app --reload`, `npm run dev`.
+- **Backend on Render:** Docker web service using `backend/Dockerfile` (includes LaTeX). Start with the smallest paid instance, because the free tier sleeps and loses its disk. Health check: `/api/v1/health`.
+- **Worker:** a second Render service running `python -m app.workers.runner` from the same image.
+- **Frontend on Cloudflare Pages:** build `npm run build`, output `dist/`.
+- **Migrations:** `alembic upgrade head` runs as part of the deploy step, before the new version starts.
+- **Staging:** a second Supabase project and Render service, used for Razorpay test mode and manual testing.
+
+## 13. Build order
+
+1. **Setup:** repos, linting, `.env.example`, Supabase project, FastAPI health check, React + Vite hello page, auth working end to end (login, token, `/me`).
+2. **Profile:** tables and migrations, profile form (education, experience, projects, links), missing-info prompts, link check.
+3. **Resume upload:** upload, `parse_resume` worker, review screen, apply to profile.
+4. **Jobs:** manual paste, job list with full-text search, job detail, experience labels, fit labels.
+5. **Matching and skill confirmation:** job analysis with cache, have / ask / gap, ask-first dialog, `user_skills`.
+6. **Tailoring:** `resume_engine` integrated, `build_resume` worker, 1 and 2 page options, cut-bullet list, PDF and `.tex` download, free quota.
+7. **Tracker:** kanban board, follow-up dates, referral message.
+8. **Credits and Razorpay:** plans, order creation, verify, webhook, ledger, test mode end to end (including a duplicate webhook).
+9. **Launch:** landing page, Sentry and PostHog, deploy, invite first 20 students from your college.
+
+Each step should end with working, tested code before the next one starts.
+
+## 13b. Country and currency (India first, US later)
+
+**Now (India):**
+- Currency is INR. Money is stored in paise (integers). Prices come from `plans`, never from the browser.
+- Payments: Razorpay (UPI, cards, netbanking).
+- Job sources: Adzuna (India), Indian company boards on Greenhouse/Lever.
+- Labels: `fresher`, `junior`, `mid`, `senior`, based on years of experience as written in Indian job posts.
+- Salary, if shown, in LPA.
+- Resume template defaults: CGPA, internships and college projects near the top. No photo, date of birth or marital status fields.
+
+**Designed for later (US), but not built now:**
+- `profiles.country` and `jobs.country` (ISO codes, default `IN`). Code must not assume India.
+- `plans.currency`. Money stays in minor units (paise now, cents later).
+- A `PaymentProvider` interface. Razorpay is the India implementation. Stripe is planned as the US implementation.
+- Resume templates selected by country. The US style is one page, no personal details, and labels like "entry level" and "new grad".
+- Fresher-label mapping: "fresher" also matches "entry level", "new grad" and "associate" for US postings.
+
+**Before the US launch (not part of the build now):**
+- GST registration, checked with a chartered accountant.
+- Privacy policy reviewed against India's DPDP Act 2023 and, for US users, state laws such as California's.
+- US sales tax, handled through Stripe Tax.
+
+Rule for all code until the US launch: do not hard-code `INR`, `IN` or `Rs`. Read them from the `country` and `currency` fields, with India as the default.
+
+## 14. Working rules for Claude Code
+
+- Make one small change at a time, and run the tests before moving on.
+- Write a test for every business rule in section 6 (credits, skill confirmation, webhook idempotency, fit labels).
+- Don't add a new library without saying why in the commit message.
+- Ask before changing a decision in section 2.
+- Use the `resume_engine/` code as-is in `backend/app/services/resume_engine/`. Change it only for a bug, and add a test.
+
+## 15. Open items to confirm later
+
+- Exact pricing of credit packs (suggestion: 50 credits ₹149, 150 credits ₹349, 400 credits ₹799; check margins after the first month of real usage)
+- Company name, domain, and whether to register GST
+- Which Adzuna countries to include at launch (suggestion: India only)

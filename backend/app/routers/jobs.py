@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
-from app.schemas.job import JobDetail, JobPage, ManualJobIn
+from app.schemas.job import JobDetail, JobPage, JobUrlIn, ManualJobIn
+from app.services import job_url
 from app.services import jobs as svc
 from app.services.profile import ensure_user
 
@@ -24,6 +25,23 @@ def list_jobs(q: str | None = None, location: str | None = None, level: str | No
 def paste_job(data: ManualJobIn, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     u = ensure_user(db, user.id, user.email)
     job = svc.create_manual(db, u, data)
+    return svc.get_detail(db, u, job.id)
+
+
+@router.post("/from-url", response_model=JobDetail, status_code=201)
+def job_from_url(data: JobUrlIn, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Read the post behind a link (public job-board APIs or the page itself), then same as a paste."""
+    u = ensure_user(db, user.id, user.email)
+    existing = svc.find_by_url(db, u, data.url.strip())
+    if existing:
+        return svc.get_detail(db, u, existing.id)
+    try:
+        fetched = job_url.fetch(data.url)
+    except job_url.JobUrlError as e:
+        raise AppError(e.code, str(e), status=422)
+    job = svc.create_manual(db, u, ManualJobIn(description=fetched.description, title=fetched.title,
+                                               company=fetched.company, location=fetched.location,
+                                               source_url=data.url.strip()))
     return svc.get_detail(db, u, job.id)
 
 

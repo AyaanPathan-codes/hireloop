@@ -228,3 +228,12 @@ def test_achievement_without_title_uses_description():
     data = to_profile_data(parsed, ProfileOut())
     assert [a.title for a in data.achievements] == ["Solved 500+ LeetCode problems"]
     assert data.achievements[0].description is None
+
+
+def test_schema_keeps_fields_named_title():
+    from app.schemas.job import ExtractedJob
+    flat = llm._inline_refs(ExtractedJob.model_json_schema())
+    assert "title" in flat["properties"] and "title" in flat["required"]
+    achievement = llm._inline_refs(ParsedResume.model_json_schema())["properties"]["achievements"]["items"]
+    assert "title" in achievement["properties"]
+    assert not any(isinstance(v, str) for k, v in flat.items() if k == "title")  # labels dropped

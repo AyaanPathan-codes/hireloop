@@ -39,6 +39,10 @@ class ManualJobIn(BaseModel):
         return v or None
 
 
+class JobUrlIn(BaseModel):
+    url: Annotated[str, Field(min_length=8, max_length=1000)]
+
+
 class FitOut(BaseModel):
     label: str
     reasons: list[str]

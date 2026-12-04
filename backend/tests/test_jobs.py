@@ -130,3 +130,50 @@ def test_first_line_title_fallback():
     assert first_line_title("Software Development Engineer - 1 | Razorpay | Bengaluru\nAbout") == "Software Development Engineer - 1"
     assert first_line_title("\n  Backend Intern\nWe are...") == "Backend Intern"
     assert first_line_title("We are a fast-growing fintech company hiring engineers across many teams in India.") is None
+
+
+def _groq(responses):
+    from app.core.config import Settings
+    import httpx
+    it = iter(responses)
+    t = httpx.MockTransport(lambda req: next(it))
+    s = Settings(llm_provider="openai_compat", llm_base_url="https://x/v1", llm_api_key="k", llm_model="m")
+    return t, s
+
+
+def test_short_rate_limit_is_waited_out(monkeypatch):
+    import httpx, json as _json, time
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    ok = httpx.Response(200, json={"choices": [{"message": {"content": _json.dumps(EXTRACTED)}}]})
+    t, s = _groq([httpx.Response(429, headers={"retry-after": "3"}, json={"error": {"code": "rate_limit_exceeded"}}), ok])
+    assert llm.generate("extract_job", ExtractedJob, "x", settings=s, transport=t).company == "Acme"
+
+
+def test_long_rate_limit_is_retryable():
+    import httpx
+    t, s = _groq([httpx.Response(429, headers={"retry-after": "120"}, json={"error": {"code": "rate_limit_exceeded"}})])
+    with pytest.raises(llm.LLMError) as e:
+        llm.generate("extract_job", ExtractedJob, "x", settings=s, transport=t)
+    assert e.value.retryable
+    t, s = _groq([httpx.Response(401, json={"error": {"code": "invalid_api_key"}})])
+    with pytest.raises(llm.LLMError) as e:
+        llm.generate("extract_job", ExtractedJob, "x", settings=s, transport=t)
+    assert not e.value.retryable
+
+
+def test_rate_limited_job_retries_then_fails_on_last_attempt(client, auth, db_session, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.models import BackgroundJob
+
+    def busy(*a, **k):
+        raise llm.LLMError("busy", retryable=True)
+    monkeypatch.setattr(llm, "generate", busy)
+    jid = paste(client, auth).json()["id"]
+    db = db_session()
+    for attempt in range(1, job_queue.MAX_ATTEMPTS + 1):
+        job_queue.run_one(db, HANDLERS)
+        status = client.get(f"/api/v1/jobs/{jid}", headers=auth).json()["analysis_status"]
+        assert status == ("failed" if attempt == job_queue.MAX_ATTEMPTS else "pending")
+        for bj in db.query(BackgroundJob).all():  # skip the backoff wait
+            bj.run_after = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()

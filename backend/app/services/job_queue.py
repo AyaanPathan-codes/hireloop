@@ -9,6 +9,12 @@ from sqlalchemy.orm import Session
 from app.models import BackgroundJob
 
 MAX_ATTEMPTS = 3
+ATTEMPT_KEY = "_attempt"  # added to the payload handlers receive (not stored)
+
+
+def is_last_attempt(payload: dict) -> bool:
+    """Handlers re-raise temporary errors (so the queue retries) unless this is the last try."""
+    return payload.get(ATTEMPT_KEY, MAX_ATTEMPTS) >= MAX_ATTEMPTS
 
 
 def _now() -> datetime:
@@ -54,7 +60,7 @@ def run_one(db: Session, handlers: dict[str, Callable[[dict, Session], dict]]) -
     try:
         if handler is None:
             raise ValueError(f"no handler for job type {job.type!r}")
-        job.result = handler(job.payload, db)
+        job.result = handler({**job.payload, ATTEMPT_KEY: job.attempts}, db)
         job.status, job.last_error = "done", None
     except Exception as e:  # noqa: BLE001  (any task failure is recorded, never crashes the worker)
         job.last_error = f"{type(e).__name__}: {e}"[:500]

@@ -37,7 +37,7 @@ export default function Jobs() {
           <p className="mt-1 text-sm text-slate-500">See how well you match, and whether a job is fresher-friendly.</p>
         </div>
         <Link to="/jobs/new" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-          + Paste a job
+          + Add a job
         </Link>
       </div>
 
@@ -62,7 +62,7 @@ export default function Jobs() {
         {jobs.isError && <p className="text-sm text-red-600">{jobs.error.message}</p>}
         {jobs.data?.items.length === 0 && (
           <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-            {q || location || level ? "No jobs match these filters." : "No jobs yet. Paste a job description to see how well you match."}
+            {q || location || level ? "No jobs match these filters." : "No jobs yet. Add a job link or paste a description to see how well you match."}
           </div>
         )}
         {jobs.data?.items.map((j) => <JobCard key={j.id} job={j} />)}

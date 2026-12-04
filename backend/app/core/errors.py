@@ -17,3 +17,16 @@ async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:
         status_code=exc.status,
         content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
     )
+
+
+async def validation_error_handler(_: Request, exc) -> JSONResponse:
+    """Pydantic 422s in the standard error shape. Input values are not echoed back (may be personal data)."""
+    errors = [
+        {"loc": ".".join(str(p) for p in e["loc"] if p != "body"), "msg": e["msg"]}
+        for e in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "VALIDATION_ERROR", "message": "Some fields need fixing.",
+                           "details": {"errors": errors}}},
+    )

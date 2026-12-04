@@ -5,14 +5,15 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { AuthProvider } from "./auth/AuthProvider.jsx";
 import { supabaseConfigured } from "./auth/supabase.js";
+import "./index.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
 function SetupMissing() {
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: 640 }}>
-      <h1 style={{ fontSize: 24, fontWeight: 500 }}>Hireloop: setup needed</h1>
-      <p>
+    <main className="mx-auto max-w-3xl p-8 font-sans text-slate-800">
+      <h1 className="text-2xl font-medium">Hireloop: setup needed</h1>
+      <p className="mt-2">
         Fill in <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{" "}
         <code>frontend/.env</code> (Supabase → Project Settings → API), then restart{" "}
         <code>npm run dev</code>.

@@ -27,7 +27,6 @@ export async function api(path, { method = "GET", body, auth = true } = {}) {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error || {};
-    if (res.status === 401) await supabase.auth.signOut();
     throw new ApiError(res.status, e.code || "HTTP_ERROR", e.message || res.statusText, e.details);
   }
   return json;

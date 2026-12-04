@@ -55,6 +55,38 @@ class ProjectItem(_In):
     links: list[Link] = Field(default_factory=list, max_length=5)
 
 
+class CertificationItem(_In):
+    name: Short
+    issuer: str | None = Field(default=None, max_length=200)
+    issued_on: date | None = None
+    url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("url")
+    @classmethod
+    def safe_scheme(cls, v: str | None) -> str | None:
+        if v and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("Link must start with http:// or https://")
+        return v or None
+
+
+class AchievementItem(_In):
+    title: Annotated[str, Field(min_length=1, max_length=300)]
+    description: str | None = Field(default=None, max_length=1000)
+    achieved_on: date | None = None
+
+
+class PositionItem(_In):
+    role: Short
+    organization: Short
+    start_date: date | None = None
+    end_date: date | None = None
+    description: str | None = Field(default=None, max_length=1000)
+
+
+SkillName = Annotated[str, Field(min_length=1, max_length=60)]
+CourseName = Annotated[str, Field(min_length=1, max_length=100)]
+
+
 class ProfileData(_In):
     full_name: str | None = Field(default=None, max_length=200)
     headline: str | None = Field(default=None, max_length=200)
@@ -67,6 +99,11 @@ class ProfileData(_In):
     education: list[EducationItem] = Field(default_factory=list, max_length=10)
     experiences: list[ExperienceItem] = Field(default_factory=list, max_length=20)
     projects: list[ProjectItem] = Field(default_factory=list, max_length=20)
+    skills: list[SkillName] = Field(default_factory=list, max_length=100)
+    certifications: list[CertificationItem] = Field(default_factory=list, max_length=20)
+    achievements: list[AchievementItem] = Field(default_factory=list, max_length=20)
+    positions: list[PositionItem] = Field(default_factory=list, max_length=10)
+    coursework: list[CourseName] = Field(default_factory=list, max_length=30)
 
 
 class ProfileOut(ProfileData):

@@ -5,6 +5,7 @@ os.environ["SUPABASE_JWT_SECRET"] = "test-secret-that-is-at-least-32-bytes"
 os.environ.setdefault("SUPABASE_JWT_AUDIENCE", "authenticated")
 os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""  # tests never touch real storage
 os.environ["LLM_PROVIDER"] = "ollama"
+os.environ["RUN_WORKER_IN_API"] = "false"  # tests run jobs explicitly
 
 import jwt  # noqa: E402
 import pytest  # noqa: E402

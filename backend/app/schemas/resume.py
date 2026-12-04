@@ -3,21 +3,21 @@ from pydantic import BaseModel, Field
 
 
 class ParsedLink(BaseModel):
-    label: str
-    url: str
+    label: str = ""
+    url: str = ""
 
 
 class ParsedEducation(BaseModel):
-    degree: str
-    institution: str
+    degree: str = ""
+    institution: str = ""
     score: str | None = None
     start_date: str | None = Field(default=None, description="YYYY-MM")
     end_date: str | None = Field(default=None, description="YYYY-MM or null")
 
 
 class ParsedExperience(BaseModel):
-    role: str
-    company: str
+    role: str = ""
+    company: str = ""
     location: str | None = None
     start_date: str | None = Field(default=None, description="YYYY-MM")
     end_date: str | None = Field(default=None, description="YYYY-MM, null if current")
@@ -25,10 +25,31 @@ class ParsedExperience(BaseModel):
 
 
 class ParsedProject(BaseModel):
-    name: str
+    name: str = ""
     description: str | None = None
     bullets: list[str] = []
     links: list[ParsedLink] = []
+
+
+class ParsedCertification(BaseModel):
+    name: str = ""
+    issuer: str | None = None
+    issued_on: str | None = Field(default=None, description="YYYY-MM")
+    url: str | None = None
+
+
+class ParsedAchievement(BaseModel):
+    title: str = ""
+    description: str | None = None
+    achieved_on: str | None = Field(default=None, description="YYYY-MM")
+
+
+class ParsedPosition(BaseModel):
+    role: str = ""
+    organization: str = ""
+    start_date: str | None = Field(default=None, description="YYYY-MM")
+    end_date: str | None = Field(default=None, description="YYYY-MM, null if current")
+    description: str | None = None
 
 
 class ParsedResume(BaseModel):
@@ -42,6 +63,10 @@ class ParsedResume(BaseModel):
     experiences: list[ParsedExperience] = []
     projects: list[ParsedProject] = []
     skills: list[str] = []
+    certifications: list[ParsedCertification] = []
+    achievements: list[ParsedAchievement] = []
+    positions: list[ParsedPosition] = []
+    coursework: list[str] = []
 
 
 class ResumeOut(BaseModel):

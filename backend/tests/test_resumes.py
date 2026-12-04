@@ -14,7 +14,8 @@ from app.workers.tasks import HANDLERS
 
 PARSED = {
     "full_name": "Asha Rao", "phone": "9999999999", "location": "Pune",
-    "links": [{"label": "GitHub", "url": "github.com/asha"}, {"label": "x", "url": "javascript:alert(1)"}],
+    "links": [{"label": "GitHub", "url": "github.com/asha"}, {"label": "x", "url": "javascript:alert(1)"},
+              {"label": "Email", "url": "asha@example.com"}, {"label": "y", "url": "phish.example@evil.com/login"}],
     "education": [{"degree": "B.Tech CSE", "institution": "COEP", "score": "8.7 CGPA",
                    "start_date": "2022-08", "end_date": "2026"}],
     "experiences": [{"role": "Intern", "company": "Acme", "start_date": "2025-05", "end_date": None,
@@ -22,6 +23,11 @@ PARSED = {
     "projects": [{"name": "Hireloop", "bullets": ["React + FastAPI"],
                   "links": [{"label": "Live demo", "url": "https://hireloop.app"}]}],
     "skills": ["Python", "React"],
+    "certifications": [{"name": "AWS Cloud Practitioner", "issuer": "AWS", "issued_on": "2025-03",
+                        "url": "javascript:x"}],
+    "achievements": [{"title": "Winner, Smart India Hackathon", "achieved_on": "2025"}],
+    "positions": [{"role": "Tech Lead", "organization": "Coding Club", "start_date": "2024-07"}],
+    "coursework": ["DBMS", "OS"],
 }
 
 
@@ -80,7 +86,13 @@ def test_llm_openai_compatible_provider():
 
     llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
     assert seen["url"] == "https://api.example/v1/chat/completions" and seen["auth"] == "Bearer k"
-    assert seen["body"]["response_format"]["type"] == "json_schema"
+    rf = seen["body"]["response_format"]
+    assert rf["type"] == "json_schema" and rf["json_schema"]["strict"] is True
+    root = rf["json_schema"]["schema"]
+    assert root["additionalProperties"] is False and set(root["required"]) == set(root["properties"])
+    assert root["properties"]["full_name"]["type"] == ["string", "null"]  # nullable without anyOf
+    edu = root["properties"]["education"]["items"]
+    assert edu["additionalProperties"] is False and "default" not in json.dumps(root)
 
 
 # ---- text extraction ------------------------------------------------------------------------
@@ -133,7 +145,8 @@ def test_upload_parse_review_apply(client, auth, local_storage, db_session, monk
     body = client.get(f"/api/v1/resumes/{rid}", headers=auth).json()
     assert body["status"] == "ready" and body["parsed"]["full_name"] == "Asha Rao"
 
-    client.put("/api/v1/profile", json={"years_experience": 0.5, "phone": "1111111111"}, headers=auth)
+    client.put("/api/v1/profile", json={"years_experience": 0.5, "phone": "1111111111", "skills": ["ReactJS", "Go"]},
+               headers=auth)
     edited = {**body["parsed"], "full_name": "Asha R."}
     prof = client.post(f"/api/v1/resumes/{rid}/apply-to-profile", json=edited, headers=auth).json()
     assert prof["full_name"] == "Asha R."               # user's review wins
@@ -142,7 +155,13 @@ def test_upload_parse_review_apply(client, auth, local_storage, db_session, monk
     assert prof["education"][0]["start_date"] == "2022-08-01" and prof["education"][0]["end_date"] == "2026-01-01"
     assert prof["experiences"][0]["end_date"] is None
     assert [b["text"] for b in prof["experiences"][0]["bullets"]] == ["Built an API", "Cut latency 30%"]
-    assert prof["links"] == [{"label": "GitHub", "url": "https://github.com/asha"}]  # unsafe link dropped
+    assert prof["links"] == [{"label": "GitHub", "url": "https://github.com/asha"},  # unsafe links dropped
+                             {"label": "Email", "url": "mailto:asha@example.com"}]
+    assert prof["skills"] == ["Go", "Python", "ReactJS"]  # merged, React not duplicated, Go kept
+    assert prof["certifications"] == [{"name": "AWS Cloud Practitioner", "issuer": "AWS",
+                                       "issued_on": "2025-03-01", "url": None}]  # unsafe url dropped
+    assert prof["achievements"][0]["achieved_on"] == "2025-01-01"
+    assert prof["positions"][0]["organization"] == "Coding Club" and prof["coursework"] == ["DBMS", "OS"]
 
 
 def test_parse_failure_is_shown_not_retried(client, auth, local_storage, db_session, monkeypatch):
@@ -162,3 +181,50 @@ def test_resumes_are_private(client, auth, make_token, local_storage):
     other = {"Authorization": f"Bearer {make_token(sub='99999999-2222-3333-4444-555555555555')}"}
     assert client.get(f"/api/v1/resumes/{rid}", headers=other).status_code == 404
     assert client.post(f"/api/v1/resumes/{rid}/apply-to-profile", headers=other).status_code == 404
+
+
+def test_openai_compat_retries_cut_off_json_and_sends_limits():
+    s = get_settings().model_copy(update={"llm_provider": "openai_compat", "llm_base_url": "https://api.example/v1",
+                                          "llm_api_key": "k", "llm_reasoning_effort": "low"})
+    bodies = []
+
+    def handler(req: httpx.Request):
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(PARSED)}}]})
+
+    out = llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
+    assert out.full_name == "Asha Rao" and len(bodies) == 2
+    assert bodies[0]["max_completion_tokens"] == s.llm_max_output_tokens and bodies[0]["reasoning_effort"] == "low"
+
+
+def test_openai_compat_auth_error_is_not_retried():
+    s = get_settings().model_copy(update={"llm_provider": "openai_compat", "llm_base_url": "https://api.example/v1"})
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(401, json={"error": {"code": "invalid_api_key"}})
+
+    with pytest.raises(llm.LLMError, match="401"):
+        llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
+    assert len(calls) == 1
+
+
+def test_llm_errors_never_contain_resume_text():
+    secret = "Asha-private-phone-9999"
+    bad = json.dumps({"education": [{"degree": secret, "start_date": 123}]})
+    t, _ = ollama_transport([bad, bad])
+    with pytest.raises(llm.LLMError) as exc:
+        llm.generate("parse_resume", ParsedResume, "x", transport=t)
+    assert secret not in str(exc.value) and "start_date" in str(exc.value)
+
+
+def test_achievement_without_title_uses_description():
+    from app.services.resumes import to_profile_data
+    from app.schemas.profile import ProfileOut
+    parsed = ParsedResume.model_validate({"achievements": [{"description": "Solved 500+ LeetCode problems"}, {}]})
+    data = to_profile_data(parsed, ProfileOut())
+    assert [a.title for a in data.achievements] == ["Solved 500+ LeetCode problems"]
+    assert data.achievements[0].description is None

@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434"  # openai_compat: e.g. https://api.openai.com/v1
     llm_api_key: str = ""
     llm_timeout_seconds: float = 300
+    llm_max_output_tokens: int = 8192  # includes "thinking" tokens on reasoning models
+    llm_reasoning_effort: str = "low"  # openai_compat reasoning models (gpt-oss); "" = don't send
+
+    # Run the background worker as a thread inside the API (one service = cheapest hosting).
+    run_worker_in_api: bool = True
 
     # File storage. Without a service role key, files go to a local folder (dev only).
     supabase_service_role_key: str = ""

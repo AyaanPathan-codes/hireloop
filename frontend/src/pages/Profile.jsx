@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useProfile, useSaveProfile } from "../hooks/useProfile.js";
 import LinkCheck from "../components/LinkCheck.jsx";
+import {
+  AchievementsSection, CertificationsSection, CourseworkSection, PositionsSection, SkillsSection,
+  extrasToForm, extrasToPayload,
+} from "../components/ProfileExtras.jsx";
 
 const inputCls =
   "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400";
@@ -53,6 +57,7 @@ function toForm(p) {
       bullets: pr.bullets.map((b) => ({ text: b.text ?? "", priority: b.priority ?? 50 })),
       links: pr.links.map((l) => ({ label: l.label ?? "", url: l.url ?? "" })),
     })),
+    ...extrasToForm(p),
   };
 }
 
@@ -109,6 +114,7 @@ function toPayload(f) {
       bullets: bulletsPayload(p.bullets),
       links: linksPayload(p.links),
     })),
+    ...extrasToPayload(f),
   };
 }
 
@@ -340,7 +346,12 @@ function ProfileForm({ profile }) {
         <LinkCheck />
         <EducationSection items={form.education} onChange={setList("education")} />
         <ExperienceSection items={form.experiences} onChange={setList("experiences")} />
+        <SkillsSection skills={form.skills} onChange={setList("skills")} />
         <ProjectsSection items={form.projects} onChange={setList("projects")} />
+        <CertificationsSection items={form.certifications} onChange={setList("certifications")} />
+        <AchievementsSection items={form.achievements} onChange={setList("achievements")} />
+        <PositionsSection items={form.positions} onChange={setList("positions")} />
+        <CourseworkSection courses={form.coursework} onChange={setList("coursework")} />
 
         <datalist id="link-labels">
           <option value="LinkedIn" />

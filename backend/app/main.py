@@ -1,3 +1,6 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +11,24 @@ from app.routers import auth, health, profile, resumes
 
 settings = get_settings()
 
-app = FastAPI(title="Hireloop API", version="0.2.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    worker = None
+    if settings.run_worker_in_api:
+        from app.workers.runner import start_in_background
+
+        logging.getLogger("hireloop.worker").setLevel(logging.INFO)
+        worker = start_in_background()
+        logging.getLogger("uvicorn.error").info("Background worker started (RUN_WORKER_IN_API=true)")
+    yield
+    if worker:
+        thread, stop = worker
+        stop.set()
+        thread.join(timeout=5)
+
+
+app = FastAPI(title="Hireloop API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,3 +45,9 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(profile.router, prefix=API_PREFIX)
 app.include_router(resumes.router, prefix=API_PREFIX)
+
+
+@app.get("/", include_in_schema=False)
+def root() -> dict:
+    """Friendly answer for anyone opening the bare URL. The API lives under /api/v1."""
+    return {"name": "Hireloop API", "docs": "/docs", "health": f"{API_PREFIX}/health"}

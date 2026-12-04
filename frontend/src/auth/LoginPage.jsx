@@ -3,6 +3,9 @@ import { Navigate } from "react-router-dom";
 import { supabase } from "./supabase.js";
 import { useAuth } from "./AuthProvider.jsx";
 
+const inputClass = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+const primaryButton = "w-full rounded-md bg-indigo-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
+
 // Google login + email OTP (6-digit code), per CLAUDE.md section 2.
 export default function LoginPage() {
   const { session } = useAuth();
@@ -43,35 +46,39 @@ export default function LoginPage() {
   };
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: 360 }}>
-      <h1 style={{ fontSize: 24, fontWeight: 500 }}>Log in to Hireloop</h1>
-      <button onClick={google} disabled={busy} style={{ width: "100%", padding: 10 }}>
+    <main className="mx-auto mt-8 max-w-sm px-4 font-sans text-slate-800">
+      <h1 className="text-2xl font-medium text-slate-900">Log in to Hireloop</h1>
+      <button
+        onClick={google}
+        disabled={busy}
+        className="mt-4 w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+      >
         Continue with Google
       </button>
-      <p style={{ textAlign: "center", color: "#888" }}>or</p>
+      <p className="my-4 text-center text-sm text-slate-400">or</p>
       {!codeSent ? (
         <form onSubmit={sendCode}>
           <input type="email" required placeholder="you@college.edu" value={email}
-            onChange={(e) => setEmail(e.target.value)} style={{ width: "100%", padding: 8 }} />
-          <button disabled={busy} style={{ width: "100%", padding: 10, marginTop: 8 }}>
+            onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+          <button disabled={busy} className={`${primaryButton} mt-2`}>
             Email me a code
           </button>
         </form>
       ) : (
         <form onSubmit={verifyCode}>
-          <p>We sent a code to {email}.</p>
+          <p className="text-sm text-slate-600">We sent a code to {email}.</p>
           <input inputMode="numeric" required placeholder="6-digit code" value={code}
-            onChange={(e) => setCode(e.target.value)} style={{ width: "100%", padding: 8 }} />
-          <button disabled={busy} style={{ width: "100%", padding: 10, marginTop: 8 }}>
+            onChange={(e) => setCode(e.target.value)} className={`${inputClass} mt-2`} />
+          <button disabled={busy} className={`${primaryButton} mt-2`}>
             Verify and log in
           </button>
           <button type="button" onClick={() => setCodeSent(false)}
-            style={{ marginTop: 8, background: "none", border: "none", color: "#555" }}>
+            className="mt-2 text-sm text-slate-500 hover:text-slate-700">
             Use a different email
           </button>
         </form>
       )}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
     </main>
   );
 }

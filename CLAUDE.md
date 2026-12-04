@@ -143,7 +143,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **payments**: `id`, `user_id`, `plan_id`, `razorpay_order_id` (unique), `razorpay_payment_id` (unique, nullable), `amount_paise`, `status` (`created` | `paid` | `failed` | `refunded`), `raw_webhook jsonb`, `created_at`, `paid_at`
 
-**background_jobs**: `id`, `type` (`parse_resume` | `fetch_jobs` | `build_resume` | `send_email`), `payload jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int`, `run_after timestamptz`, `last_error`
+**background_jobs**: `id`, `type` (`parse_resume` | `fetch_jobs` | `build_resume` | `send_email` | `check_links`), `user_id` (nullable, owner: users can only read their own jobs), `payload jsonb`, `result jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int` (max 3, exponential backoff), `run_after timestamptz`, `last_error`
 
 Credit balance is never stored as a number that gets edited. It is the sum of `credit_ledger.amount` for the user. Cache it in code if needed, but the ledger is the source of truth.
 

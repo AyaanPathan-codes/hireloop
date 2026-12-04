@@ -17,7 +17,7 @@ def test_me_rejects_missing_token(client):
 def test_me_rejects_wrong_signature(client):
     import jwt
 
-    bad = jwt.encode({"sub": "x", "aud": "authenticated"}, "other-secret", algorithm="HS256")
+    bad = jwt.encode({"sub": "x", "aud": "authenticated"}, "other-secret-that-is-at-least-32-bytes", algorithm="HS256")
     res = client.get("/api/v1/me", headers={"Authorization": f"Bearer {bad}"})
     assert res.status_code == 401
 

@@ -27,8 +27,17 @@ npm run dev                   # opens http://localhost:5173
 
 The hello page should say "Backend connected" when both are running.
 
+## Database and worker
+
+```bash
+cd backend
+.venv/Scripts/alembic upgrade head        # create/update tables (run after every pull)
+.venv/Scripts/python -m app.workers.runner   # background jobs (link check, later resume parsing)
+```
+
+`DATABASE_URL` must be the Supabase **Session pooler** string (user `postgres.<project-ref>`),
+because the direct `db.<ref>.supabase.co` host is IPv6-only. URL-encode special characters in the password.
+
 ## Next
 
-Step 1 is done (login with Google or email code, token sent to FastAPI, `/me` verified). Copy `frontend/.env.example` to `frontend/.env` and fill in the Supabase URL and anon key.
-
-Step 2 of `CLAUDE.md`: Alembic setup (`alembic init alembic`), then the profile tables.
+Step 3 of `CLAUDE.md`: resume upload and the `parse_resume` worker task.

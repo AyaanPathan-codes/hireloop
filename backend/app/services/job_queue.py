@@ -45,7 +45,7 @@ def claim_next(db: Session) -> BackgroundJob | None:
     return job
 
 
-def run_one(db: Session, handlers: dict[str, Callable[[dict], dict]]) -> bool:
+def run_one(db: Session, handlers: dict[str, Callable[[dict, Session], dict]]) -> bool:
     """Claim and run one job. Returns False when the queue is empty."""
     job = claim_next(db)
     if job is None:
@@ -54,7 +54,7 @@ def run_one(db: Session, handlers: dict[str, Callable[[dict], dict]]) -> bool:
     try:
         if handler is None:
             raise ValueError(f"no handler for job type {job.type!r}")
-        job.result = handler(job.payload)
+        job.result = handler(job.payload, db)
         job.status, job.last_error = "done", None
     except Exception as e:  # noqa: BLE001  (any task failure is recorded, never crashes the worker)
         job.last_error = f"{type(e).__name__}: {e}"[:500]

@@ -6,3 +6,4 @@ dist/
 *.pyc
 .pytest_cache/
 .claude/settings.local.json
+.storage/

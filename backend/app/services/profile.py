@@ -161,3 +161,10 @@ def missing_info(profile: ProfileOut) -> list[MissingInfo]:
         if not p.bullets:
             add(f"projects[{i}].bullets", f"Add what you built in {p.name}.", False)
     return out
+
+
+def all_link_urls(profile: ProfileOut) -> list[str]:
+    urls = [l.url for l in profile.links]
+    for p in profile.projects:
+        urls += [l.url for l in p.links]
+    return urls

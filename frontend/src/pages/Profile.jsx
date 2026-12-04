@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useProfile, useSaveProfile } from "../hooks/useProfile.js";
+import LinkCheck from "../components/LinkCheck.jsx";
 
 const inputCls =
   "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400";
@@ -310,6 +311,7 @@ function ProfileForm({ profile }) {
       <form onSubmit={onSubmit}>
         <BasicsSection form={form} profile={profile} field={field} />
         <LinksSection links={form.links} onChange={setList("links")} />
+        <LinkCheck />
         <EducationSection items={form.education} onChange={setList("education")} />
         <ExperienceSection items={form.experiences} onChange={setList("experiences")} />
         <ProjectsSection items={form.projects} onChange={setList("projects")} />

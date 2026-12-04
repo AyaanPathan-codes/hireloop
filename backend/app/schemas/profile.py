@@ -78,3 +78,16 @@ class MissingInfo(BaseModel):
     field: str
     message: str
     required: bool
+
+
+class LinkCheckResult(BaseModel):
+    url: str
+    ok: bool
+    status: int | None = None
+    note: str | None = None
+
+
+class LinkCheckJob(BaseModel):
+    job_id: str
+    status: str  # queued | running | done | failed
+    links: list[LinkCheckResult] = []

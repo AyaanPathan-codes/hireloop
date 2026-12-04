@@ -1,0 +1,8 @@
+import { api } from "./client.js";
+
+export const listJobs = (params) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+  return api(`/jobs?${qs}`);
+};
+export const getJob = (id) => api(`/jobs/${id}`);
+export const pasteJob = (data) => api("/jobs/manual", { method: "POST", body: data });

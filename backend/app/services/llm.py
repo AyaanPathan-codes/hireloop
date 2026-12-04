@@ -19,6 +19,7 @@ from app.core.config import Settings, get_settings
 PROMPT_DIR = Path(__file__).parent / "prompts"
 PROMPT_VERSIONS = {
     "parse_resume": "v3",
+    "extract_job": "v1",
 }
 
 T = TypeVar("T", bound=BaseModel)

@@ -1,0 +1,80 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+# ---- LLM output (extract_job prompt) ----
+class ExtractedSkill(BaseModel):
+    name: str = ""
+    importance: str = "required"  # required | nice_to_have
+    alternatives: list[str] = []  # other skills accepted instead ("Java or Go")
+
+
+class ExtractedJob(BaseModel):
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    skills: list[ExtractedSkill] = []
+    experience_min_years: float | None = None
+    experience_max_years: float | None = None
+
+
+# ---- API ----
+class ManualJobIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: Annotated[str, Field(min_length=50, max_length=20_000)]
+    title: str | None = Field(default=None, max_length=300)
+    company: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=200)
+    source_url: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("source_url")
+    @classmethod
+    def safe_url(cls, v: str | None) -> str | None:
+        if v and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("Link must start with http:// or https://")
+        return v or None
+
+
+class FitOut(BaseModel):
+    label: str
+    reasons: list[str]
+    have: list[str]
+    missing: list[str]
+
+
+class JobSkillOut(BaseModel):
+    name: str
+    importance: str
+    have: bool
+    alt_group: int | None = None  # skills with the same group are alternatives
+
+
+class JobSummary(BaseModel):
+    id: str
+    source: str
+    title: str | None
+    company: str | None
+    location: str | None
+    experience_label: str
+    experience_min_years: Decimal | None
+    experience_max_years: Decimal | None
+    fit_warning: str | None
+    analysis_status: str
+    fit: FitOut | None  # null until skills are extracted
+    created_at: datetime
+
+
+class JobDetail(JobSummary):
+    description: str
+    source_url: str | None
+    skills: list[JobSkillOut]
+
+
+class JobPage(BaseModel):
+    items: list[JobSummary]
+    page: int
+    has_more: bool

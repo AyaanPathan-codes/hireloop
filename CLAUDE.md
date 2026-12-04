@@ -133,9 +133,9 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **resumes**: `id`, `user_id`, `original_file_path` (`<user_id>/resumes/<id>.<ext>`, never the user's filename), `filename`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`), `error` (user-facing reason)
 
-**jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id`, `source_url`, `company`, `title`, `location`, `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector`, `description_hash`, `fetched_at`. Unique: (`source`, `source_id`).
+**jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id` (manual: `<user_id>:<hash>`), `source_url`, `created_by` (manual jobs only: they are visible only to that user), `company`, `title`, `location`, `country` (default `IN`), `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector` (generated column + GIN index, Postgres only; not mapped in SQLAlchemy), `description_hash`, `analysis_status` (`pending` | `ready` | `failed`: skill extraction by the `extract_job` task), `fetched_at`. Unique: (`source`, `source_id`).
 
-**job_skills**: `job_id`, `skill_id`, `importance` (`required` | `nice_to_have`). Primary key: (`job_id`, `skill_id`).
+**job_skills**: `job_id`, `skill_id`, `importance` (`required` | `nice_to_have`), `alt_group int` (nullable: skills with the same number are alternatives, e.g. "Java or Go"; any one meets the requirement). Primary key: (`job_id`, `skill_id`).
 
 **job_analyses** (cache of the AI result per user and job): `user_id`, `job_id`, `match_score int`, `have_skills jsonb`, `ask_skills jsonb`, `gap_skills jsonb`, `fit_label text`, `created_at`. Unique: (`user_id`, `job_id`).
 
@@ -149,7 +149,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **payments**: `id`, `user_id`, `plan_id`, `razorpay_order_id` (unique), `razorpay_payment_id` (unique, nullable), `amount_paise`, `status` (`created` | `paid` | `failed` | `refunded`), `raw_webhook jsonb`, `created_at`, `paid_at`
 
-**background_jobs**: `id`, `type` (`parse_resume` | `fetch_jobs` | `build_resume` | `send_email` | `check_links`), `user_id` (nullable, owner: users can only read their own jobs), `payload jsonb`, `result jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int` (max 3, exponential backoff), `run_after timestamptz`, `last_error`
+**background_jobs**: `id`, `type` (`parse_resume` | `extract_job` | `fetch_jobs` | `build_resume` | `send_email` | `check_links`), `user_id` (nullable, owner: users can only read their own jobs), `payload jsonb`, `result jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int` (max 3, exponential backoff), `run_after timestamptz`, `last_error`
 
 Credit balance is never stored as a number that gets edited. It is the sum of `credit_ledger.amount` for the user. Cache it in code if needed, but the ledger is the source of truth.
 

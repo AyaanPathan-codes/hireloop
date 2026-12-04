@@ -18,7 +18,7 @@ from app.core.config import Settings, get_settings
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 PROMPT_VERSIONS = {
-    "parse_resume": "v1",
+    "parse_resume": "v2",
 }
 
 T = TypeVar("T", bound=BaseModel)

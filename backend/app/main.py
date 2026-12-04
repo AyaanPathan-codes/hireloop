@@ -20,6 +20,7 @@ async def lifespan(_: FastAPI):
 
         logging.getLogger("hireloop.worker").setLevel(logging.INFO)
         worker = start_in_background()
+        logging.getLogger("uvicorn.error").info("Background worker started (RUN_WORKER_IN_API=true)")
     yield
     if worker:
         thread, stop = worker
@@ -44,3 +45,9 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(profile.router, prefix=API_PREFIX)
 app.include_router(resumes.router, prefix=API_PREFIX)
+
+
+@app.get("/", include_in_schema=False)
+def root() -> dict:
+    """Friendly answer for anyone opening the bare URL. The API lives under /api/v1."""
+    return {"name": "Hireloop API", "docs": "/docs", "health": f"{API_PREFIX}/health"}

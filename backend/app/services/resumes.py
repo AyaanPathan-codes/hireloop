@@ -1,4 +1,5 @@
 """Resume upload -> background parse -> user review -> apply to profile (build step 3)."""
+import re
 import uuid
 from datetime import date
 
@@ -91,7 +92,12 @@ def _links(links) -> list[dict]:
     for l in links:
         url = l.url.strip()
         if url and not url.lower().startswith(("http://", "https://", "mailto:")):
-            url = f"https://{url}" if "." in url and " " not in url else ""
+            if re.fullmatch(r"[^@\s/]+@[^@\s/]+\.[^@\s/]+", url):
+                url = f"mailto:{url}"  # bare email address
+            elif "." in url and " " not in url and "@" not in url:
+                url = f"https://{url}"
+            else:
+                url = ""
         if url:
             out.append({"label": _clip(l.label, 60) or "Link", "url": url[:500]})
     return out

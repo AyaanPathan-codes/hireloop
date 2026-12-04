@@ -14,7 +14,8 @@ from app.workers.tasks import HANDLERS
 
 PARSED = {
     "full_name": "Asha Rao", "phone": "9999999999", "location": "Pune",
-    "links": [{"label": "GitHub", "url": "github.com/asha"}, {"label": "x", "url": "javascript:alert(1)"}],
+    "links": [{"label": "GitHub", "url": "github.com/asha"}, {"label": "x", "url": "javascript:alert(1)"},
+              {"label": "Email", "url": "asha@example.com"}, {"label": "y", "url": "phish.example@evil.com/login"}],
     "education": [{"degree": "B.Tech CSE", "institution": "COEP", "score": "8.7 CGPA",
                    "start_date": "2022-08", "end_date": "2026"}],
     "experiences": [{"role": "Intern", "company": "Acme", "start_date": "2025-05", "end_date": None,
@@ -148,7 +149,8 @@ def test_upload_parse_review_apply(client, auth, local_storage, db_session, monk
     assert prof["education"][0]["start_date"] == "2022-08-01" and prof["education"][0]["end_date"] == "2026-01-01"
     assert prof["experiences"][0]["end_date"] is None
     assert [b["text"] for b in prof["experiences"][0]["bullets"]] == ["Built an API", "Cut latency 30%"]
-    assert prof["links"] == [{"label": "GitHub", "url": "https://github.com/asha"}]  # unsafe link dropped
+    assert prof["links"] == [{"label": "GitHub", "url": "https://github.com/asha"},  # unsafe links dropped
+                             {"label": "Email", "url": "mailto:asha@example.com"}]
 
 
 def test_parse_failure_is_shown_not_retried(client, auth, local_storage, db_session, monkeypatch):

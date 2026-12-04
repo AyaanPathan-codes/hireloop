@@ -78,7 +78,7 @@ def _call_ollama(s: Settings, system: str, user: str, schema: dict, client: http
         "stream": False,
         "think": False,
         "format": schema,
-        "options": {"temperature": 0, "num_ctx": 8192},
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": s.llm_max_output_tokens},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
     })
     res.raise_for_status()
@@ -93,6 +93,8 @@ def _call_openai_compat(s: Settings, system: str, user: str, schema: dict, clien
             "model": s.llm_model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0,
+            "max_completion_tokens": s.llm_max_output_tokens,
+            **({"reasoning_effort": s.llm_reasoning_effort} if s.llm_reasoning_effort else {}),
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "output", "strict": True,
                                                 "schema": _strict_schema(schema)}},
@@ -100,6 +102,13 @@ def _call_openai_compat(s: Settings, system: str, user: str, schema: dict, clien
     )
     res.raise_for_status()
     return res.json()["choices"][0]["message"]["content"]
+
+
+def _error_code(res: httpx.Response) -> str:
+    try:
+        return str(res.json().get("error", {}).get("code", ""))
+    except ValueError:
+        return ""
 
 
 PROVIDERS = {"ollama": _call_ollama, "openai_compat": _call_openai_compat}
@@ -119,6 +128,13 @@ def generate(prompt_name: str, schema: type[T], text: str, *,
         for _attempt in range(2):  # one retry on invalid output
             try:
                 raw = call(s, system, text, json_schema, client)
+            except httpx.HTTPStatusError as e:
+                # Provider-side JSON failures (e.g. output cut off) are worth one retry; auth/rate errors are not.
+                code = _error_code(e.response)
+                last_error = f"HTTP {e.response.status_code} {code}"
+                if e.response.status_code == 400 and code == "json_validate_failed":
+                    continue
+                raise LLMError(f"AI provider request failed ({last_error})") from e
             except httpx.HTTPError as e:
                 raise LLMError(f"AI provider request failed ({type(e).__name__})") from e
             try:

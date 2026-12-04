@@ -170,3 +170,32 @@ def test_resumes_are_private(client, auth, make_token, local_storage):
     other = {"Authorization": f"Bearer {make_token(sub='99999999-2222-3333-4444-555555555555')}"}
     assert client.get(f"/api/v1/resumes/{rid}", headers=other).status_code == 404
     assert client.post(f"/api/v1/resumes/{rid}/apply-to-profile", headers=other).status_code == 404
+
+
+def test_openai_compat_retries_cut_off_json_and_sends_limits():
+    s = get_settings().model_copy(update={"llm_provider": "openai_compat", "llm_base_url": "https://api.example/v1",
+                                          "llm_api_key": "k", "llm_reasoning_effort": "low"})
+    bodies = []
+
+    def handler(req: httpx.Request):
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(PARSED)}}]})
+
+    out = llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
+    assert out.full_name == "Asha Rao" and len(bodies) == 2
+    assert bodies[0]["max_completion_tokens"] == s.llm_max_output_tokens and bodies[0]["reasoning_effort"] == "low"
+
+
+def test_openai_compat_auth_error_is_not_retried():
+    s = get_settings().model_copy(update={"llm_provider": "openai_compat", "llm_base_url": "https://api.example/v1"})
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(401, json={"error": {"code": "invalid_api_key"}})
+
+    with pytest.raises(llm.LLMError, match="401"):
+        llm.generate("parse_resume", ParsedResume, "x", settings=s, transport=httpx.MockTransport(handler))
+    assert len(calls) == 1

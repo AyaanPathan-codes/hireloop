@@ -3,6 +3,8 @@ import re
 import uuid
 from datetime import date
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,8 @@ from app.schemas.resume import ParsedResume, ResumeOut
 from app.services import job_queue, llm, storage
 from app.services import profile as profile_svc
 from app.services.resume_text import UnreadableResume, detect_kind, extract_text
+
+log = logging.getLogger("hireloop.resumes")
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 CONTENT_TYPES = {"pdf": "application/pdf",
@@ -62,7 +66,8 @@ def parse_task(payload: dict, db: Session) -> dict:
         resume.status, resume.error = "ready", None
     except UnreadableResume as e:
         resume.status, resume.error = "failed", str(e)
-    except llm.LLMError:
+    except llm.LLMError as e:
+        log.warning("parse_resume %s failed: %s", resume.id, e)  # our own message: no resume text
         resume.status, resume.error = "failed", "We couldn't read this resume automatically. Please try again."
     db.commit()
     return {"status": resume.status}

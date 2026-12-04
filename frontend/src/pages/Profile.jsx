@@ -58,8 +58,25 @@ function toForm(p) {
 
 const bulletsPayload = (bullets) =>
   bullets.filter((b) => b.text.trim()).map((b) => ({ text: b.text.trim(), priority: b.priority ?? 50 }));
+const KNOWN_SITES = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "leetcode.com": "LeetCode" };
+const guessLabel = (url) => {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return KNOWN_SITES[host] || "Portfolio";
+  } catch {
+    return "Link";
+  }
+};
 const linksPayload = (links) =>
-  links.filter((l) => l.url.trim()).map((l) => ({ label: l.label.trim(), url: l.url.trim() }));
+  links
+    .map((l) => {
+      let label = l.label.trim();
+      let url = l.url.trim();
+      if (!url && /^(https?:\/\/|mailto:)/i.test(label)) [url, label] = [label, ""];
+      if (url && !/^(https?:\/\/|mailto:)/i.test(url)) url = `https://${url}`;
+      return { label: label || guessLabel(url), url };
+    })
+    .filter((l) => l.url);
 
 function toPayload(f) {
   return {
@@ -147,9 +164,9 @@ function LinksEditor({ links, onChange }) {
     <div className="space-y-2">
       {links.map((link, i) => (
         <div key={i} className="flex gap-2">
-          <input list="link-labels" placeholder="Label" value={link.label} className={`${inputCls} w-1/3`}
+          <input list="link-labels" placeholder="Name (GitHub)" value={link.label} className={`${inputCls} !w-36 shrink-0`}
             onChange={(e) => patch(i, { label: e.target.value })} />
-          <input type="url" placeholder="https://" value={link.url} className={`${inputCls} flex-1`}
+          <input type="url" placeholder="https://github.com/you" value={link.url} className={`${inputCls} min-w-0 flex-1`}
             onChange={(e) => patch(i, { url: e.target.value })} />
           <button type="button" onClick={() => onChange(dropAt(links, i))} className={removeBtn}>Remove</button>
         </div>
@@ -305,10 +322,19 @@ function ProfileForm({ profile }) {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 pb-24">
-      <h1 className="text-2xl font-medium text-slate-900">Your profile</h1>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-medium text-slate-900">Your profile</h1>
+        <div className="flex items-center gap-3">
+          {saved && <span className="text-sm font-medium text-emerald-600">Saved</span>}
+          <button type="submit" form="profile-form" disabled={save.isPending}
+            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+            {save.isPending ? "Saving..." : "Save profile"}
+          </button>
+        </div>
+      </div>
       <p className="mt-1 text-sm text-slate-500">This is used to tailor resumes. Fill in as much as you can.</p>
 
-      <form onSubmit={onSubmit}>
+      <form id="profile-form" onSubmit={onSubmit}>
         <BasicsSection form={form} profile={profile} field={field} />
         <LinksSection links={form.links} onChange={setList("links")} />
         <LinkCheck />

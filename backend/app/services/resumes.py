@@ -13,6 +13,7 @@ from app.schemas.profile import ProfileData, ProfileOut
 from app.schemas.resume import ParsedResume, ResumeOut
 from app.services import job_queue, llm, storage
 from app.services import profile as profile_svc
+from app.services.skills import clean_list
 from app.services.resume_text import UnreadableResume, detect_kind, extract_text
 
 log = logging.getLogger("hireloop.resumes")
@@ -91,21 +92,30 @@ def _clip(value: str | None, n: int) -> str | None:
     return value[:n] or None
 
 
+def _safe_url(url: str | None) -> str | None:
+    """Core rule 10: only http(s)/mailto. Bare domains get https://, bare emails mailto:."""
+    url = (url or "").strip()
+    if not url or url.lower().startswith(("http://", "https://", "mailto:")):
+        return url[:500] or None
+    if re.fullmatch(r"[^@\s/]+@[^@\s/]+\.[^@\s/]+", url):
+        return f"mailto:{url}"[:500]
+    if "." in url and " " not in url and "@" not in url:
+        return f"https://{url}"[:500]
+    return None
+
+
 def _links(links) -> list[dict]:
-    # Core rule 10: only http(s)/mailto; bare domains get https://.
     out = []
     for l in links:
-        url = l.url.strip()
-        if url and not url.lower().startswith(("http://", "https://", "mailto:")):
-            if re.fullmatch(r"[^@\s/]+@[^@\s/]+\.[^@\s/]+", url):
-                url = f"mailto:{url}"  # bare email address
-            elif "." in url and " " not in url and "@" not in url:
-                url = f"https://{url}"
-            else:
-                url = ""
+        url = _safe_url(l.url)
         if url:
-            out.append({"label": _clip(l.label, 60) or "Link", "url": url[:500]})
+            out.append({"label": _clip(l.label, 60) or "Link", "url": url})
     return out
+
+
+def _web_url(url: str | None) -> str | None:
+    url = _safe_url(url)
+    return url if url and url.startswith("http") else None
 
 
 def _bullets(bullets: list[str]) -> list[dict]:
@@ -130,19 +140,39 @@ def to_profile_data(parsed: ParsedResume, current: ProfileOut) -> ProfileData:
         education=[
             {"degree": _clip(e.degree, 200) or "Degree", "institution": _clip(e.institution, 200) or "Institution",
              "score": _clip(e.score, 40), "start_date": _month(e.start_date), "end_date": _month(e.end_date)}
-            for e in parsed.education
+            for e in parsed.education if (e.degree or e.institution).strip()
         ][:10],
         experiences=[
             {"role": _clip(x.role, 200) or "Role", "company": _clip(x.company, 200) or "Company",
              "location": _clip(x.location, 120), "start_date": _month(x.start_date),
              "end_date": _month(x.end_date), "bullets": _bullets(x.bullets)}
-            for x in parsed.experiences
+            for x in parsed.experiences if (x.role or x.company).strip()
         ][:20],
         projects=[
             {"name": _clip(p.name, 200) or "Project", "description": _clip(p.description, 1000),
              "bullets": _bullets(p.bullets), "links": _links(p.links)[:5]}
-            for p in parsed.projects
+            for p in parsed.projects if p.name.strip() or p.bullets
         ][:20],
+        # Skills are added to the ones already on the profile (never removed by an import).
+        skills=clean_list(current.skills + parsed.skills),
+        certifications=[
+            {"name": _clip(c.name, 200) or "Certificate", "issuer": _clip(c.issuer, 200),
+             "issued_on": _month(c.issued_on), "url": _web_url(c.url)}
+            for c in parsed.certifications if c.name.strip()
+        ][:20],
+        achievements=[
+            {"title": _clip(a.title, 300) or _clip(a.description, 300),
+             "description": _clip(a.description, 1000) if a.title.strip() else None,
+             "achieved_on": _month(a.achieved_on)}
+            for a in parsed.achievements if (a.title or a.description or "").strip()
+        ][:20],
+        positions=[
+            {"role": _clip(x.role, 200) or "Role", "organization": _clip(x.organization, 200) or "Organization",
+             "start_date": _month(x.start_date), "end_date": _month(x.end_date),
+             "description": _clip(x.description, 1000)}
+            for x in parsed.positions if (x.role or x.organization).strip()
+        ][:10],
+        coursework=[c for c in (_clip(c, 100) for c in parsed.coursework) if c][:30],
     )
 
 

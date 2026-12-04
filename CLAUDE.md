@@ -107,7 +107,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **users**: `id` (same as Supabase auth user id), `email`, `full_name`, `plan` (`free` | `paid`), `created_at`
 
-**profiles**: `user_id` (PK, FK users), `headline`, `phone`, `location`, `summary`, `years_experience numeric`, `experience_level` (`fresher` | `junior` | `mid` | `senior`), `updated_at`
+**profiles**: `user_id` (PK, FK users), `headline`, `phone`, `location`, `summary`, `years_experience numeric`, `experience_level` (`fresher` | `junior` | `mid` | `senior`, computed on the server), `country` (default `IN`), `coursework jsonb` (list of course names), `updated_at`
 
 **profile_links**: `id`, `user_id`, `label` (LinkedIn, GitHub, LeetCode, Portfolio, Live demo, ...), `url`, `project_id` (nullable: null means a header link)
 
@@ -121,9 +121,15 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **project_bullets**: `id`, `project_id`, `text`, `priority int`, `sort_order`
 
-**skills** (global master list): `id`, `name`, `normalized_name` (unique, lowercase, no dots or spaces: "reactjs" = "react.js" = "react"), `category`, `embedding vector(1536)`
+**certifications**: `id`, `user_id`, `name`, `issuer`, `issued_on`, `url` (http(s) only), `sort_order`
 
-**user_skills**: `user_id`, `skill_id`, `source` (`resume` | `confirmed` | `declined`), `evidence` (where they used it: a project or internship id, or free text). Primary key: (`user_id`, `skill_id`).
+**achievements**: `id`, `user_id`, `title`, `description`, `achieved_on`, `sort_order` (hackathons, ranks, awards, scholarships)
+
+**positions** (positions of responsibility): `id`, `user_id`, `role`, `organization`, `start_date`, `end_date`, `description`, `sort_order`
+
+**skills** (global master list): `id`, `name`, `normalized_name` (unique, lowercase, no dots or spaces: "reactjs" = "react.js" = "react"; rules and aliases in `services/skills.py`), `category`, `embedding vector(1536)` (added in step 5)
+
+**user_skills**: `user_id`, `skill_id`, `source` (`resume` = on the user's resume or profile | `confirmed` | `declined`), `evidence` (where they used it: a project or internship id, or free text). Primary key: (`user_id`, `skill_id`). The profile form edits `resume` rows; saving it never removes `declined` rows or the evidence of `confirmed` ones. A resume import adds skills, never removes them.
 
 **resumes**: `id`, `user_id`, `original_file_path` (`<user_id>/resumes/<id>.<ext>`, never the user's filename), `filename`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`), `error` (user-facing reason)
 

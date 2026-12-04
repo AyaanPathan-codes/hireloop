@@ -6,8 +6,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Education, Experience, ExperienceBullet, Profile, ProfileLink, Project, ProjectBullet, User,
+    Achievement, Certification, Education, Experience, ExperienceBullet, Position, Profile, ProfileLink,
+    Project, ProjectBullet, Skill, User, UserSkill,
 )
+from app.services.skills import clean_list, normalize
 from app.schemas.profile import MissingInfo, ProfileData, ProfileOut
 
 
@@ -42,12 +44,54 @@ def _bullets(items, model, **fk):
     return [model(text=b.text, priority=b.priority, sort_order=i, **fk) for i, b in enumerate(items)]
 
 
+def get_or_create_skills(db: Session, names: list[str]) -> list[Skill]:
+    names = clean_list(names)
+    keys = [normalize(n) for n in names]
+    existing = {s.normalized_name: s for s in db.scalars(select(Skill).where(Skill.normalized_name.in_(keys)))}
+    out = []
+    for name, key in zip(names, keys):
+        skill = existing.get(key)
+        if skill is None:
+            skill = Skill(name=name, normalized_name=key)
+            db.add(skill)
+            existing[key] = skill
+        out.append(skill)
+    db.flush()
+    return out
+
+
+def profile_skill_names(db: Session, user_id) -> list[str]:
+    """Skills the user has: on their resume/profile or confirmed for a job (never declined ones)."""
+    rows = db.scalars(select(UserSkill).where(UserSkill.user_id == user_id,
+                                              UserSkill.source.in_(("resume", "confirmed"))))
+    return sorted((r.skill.name for r in rows), key=str.lower)
+
+
+def sync_profile_skills(db: Session, user_id, names: list[str]) -> None:
+    """The profile's skill list is the truth for source=resume. Confirmed skills stay unless removed
+    from the list; a declined skill the user now adds themselves becomes a profile skill."""
+    wanted = {s.id: s for s in get_or_create_skills(db, names)}
+    current = {us.skill_id: us for us in db.scalars(select(UserSkill).where(UserSkill.user_id == user_id))}
+    for skill_id, us in current.items():
+        if skill_id not in wanted and us.source in ("resume", "confirmed"):
+            db.delete(us)
+    for skill_id in wanted:
+        us = current.get(skill_id)
+        if us is None:
+            db.add(UserSkill(user_id=user_id, skill_id=skill_id, source="resume"))
+        elif us.source == "declined":
+            us.source = "resume"
+
+
 def get_profile(db: Session, user: User) -> ProfileOut:
     uid = user.id
     p = db.get(Profile, uid)
     edu = db.scalars(select(Education).where(Education.user_id == uid).order_by(Education.sort_order))
     exps = db.scalars(select(Experience).where(Experience.user_id == uid).order_by(Experience.sort_order))
     projs = db.scalars(select(Project).where(Project.user_id == uid).order_by(Project.sort_order))
+    certs = db.scalars(select(Certification).where(Certification.user_id == uid).order_by(Certification.sort_order))
+    achs = db.scalars(select(Achievement).where(Achievement.user_id == uid).order_by(Achievement.sort_order))
+    poss = db.scalars(select(Position).where(Position.user_id == uid).order_by(Position.sort_order))
     header_links = db.scalars(
         select(ProfileLink)
         .where(ProfileLink.user_id == uid, ProfileLink.project_id.is_(None))
@@ -87,6 +131,19 @@ def get_profile(db: Session, user: User) -> ProfileOut:
              "bullets": [bullet(b) for b in pr.bullets], "links": [link(l) for l in pr.links]}
             for pr in projs
         ],
+        skills=profile_skill_names(db, uid),
+        certifications=[
+            {"name": c.name, "issuer": c.issuer, "issued_on": c.issued_on, "url": c.url} for c in certs
+        ],
+        achievements=[
+            {"title": a.title, "description": a.description, "achieved_on": a.achieved_on} for a in achs
+        ],
+        positions=[
+            {"role": x.role, "organization": x.organization, "start_date": x.start_date,
+             "end_date": x.end_date, "description": x.description}
+            for x in poss
+        ],
+        coursework=(p.coursework or []) if p else [],
     )
 
 
@@ -100,6 +157,7 @@ def replace_profile(db: Session, user: User, data: ProfileData) -> ProfileOut:
     p.years_experience = data.years_experience
     p.experience_level = experience_level(data.years_experience)
     p.country = data.country.upper()
+    p.coursework = list(dict.fromkeys(c.strip() for c in data.coursework if c.strip())) or None
     db.add(p)
 
     # Delete children first (bullets, project links), then parents.
@@ -108,7 +166,7 @@ def replace_profile(db: Session, user: User, data: ProfileData) -> ProfileOut:
     db.execute(delete(ExperienceBullet).where(ExperienceBullet.experience_id.in_(exp_ids)))
     db.execute(delete(ProjectBullet).where(ProjectBullet.project_id.in_(proj_ids)))
     db.execute(delete(ProfileLink).where(ProfileLink.user_id == uid))
-    for model in (Education, Experience, Project):
+    for model in (Education, Experience, Project, Certification, Achievement, Position):
         db.execute(delete(model).where(model.user_id == uid))
 
     for l in data.links:
@@ -124,6 +182,14 @@ def replace_profile(db: Session, user: User, data: ProfileData) -> ProfileOut:
         proj.bullets = _bullets(pr.bullets, ProjectBullet)
         proj.links = [ProfileLink(user_id=uid, label=l.label, url=l.url) for l in pr.links]
         db.add(proj)
+
+    for i, c in enumerate(data.certifications):
+        db.add(Certification(user_id=uid, sort_order=i, **c.model_dump()))
+    for i, a in enumerate(data.achievements):
+        db.add(Achievement(user_id=uid, sort_order=i, **a.model_dump()))
+    for i, x in enumerate(data.positions):
+        db.add(Position(user_id=uid, sort_order=i, **x.model_dump()))
+    sync_profile_skills(db, uid, data.skills)
 
     db.commit()
     db.expire_all()
@@ -147,6 +213,8 @@ def missing_info(profile: ProfileOut) -> list[MissingInfo]:
         add("education", "Add your college or degree.", True)
     if not profile.experiences and not profile.projects:
         add("projects", "Add at least one project or internship.", True)
+    if len(profile.skills) < 3:
+        add("skills", "Add your skills (languages, frameworks, tools) so we can match you to jobs.", True)
     if not profile.location:
         add("location", "Add your city.", False)
     labels = {l.label.lower() for l in profile.links}

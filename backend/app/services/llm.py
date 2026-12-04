@@ -18,7 +18,7 @@ from app.core.config import Settings, get_settings
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 PROMPT_VERSIONS = {
-    "parse_resume": "v2",
+    "parse_resume": "v3",
 }
 
 T = TypeVar("T", bound=BaseModel)
@@ -139,6 +139,10 @@ def generate(prompt_name: str, schema: type[T], text: str, *,
                 raise LLMError(f"AI provider request failed ({type(e).__name__})") from e
             try:
                 return schema.model_validate(json.loads(raw))
-            except (json.JSONDecodeError, ValidationError) as e:
-                last_error = f"{type(e).__name__}: {str(e)[:200]}"
+            except json.JSONDecodeError:
+                last_error = "output was not JSON"
+            except ValidationError as e:
+                # Field locations and messages only: never the values, which contain resume text.
+                problems = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors(include_input=False)]
+                last_error = f"{len(problems)} invalid field(s): {'; '.join(problems[:5])}"
     raise LLMError(f"AI returned invalid output twice. {last_error}")

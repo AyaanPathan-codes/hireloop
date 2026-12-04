@@ -1,11 +1,15 @@
-"""Job type -> handler. Each handler takes the job payload and returns a JSON-able result."""
+"""Job type -> handler(payload, db). Each returns a JSON-able result stored on the job."""
+from sqlalchemy.orm import Session
+
+from app.services import resumes
 from app.services.link_check import check_links
 
 
-def check_links_task(payload: dict) -> dict:
+def check_links_task(payload: dict, _db: Session) -> dict:
     return {"links": check_links(payload.get("urls", []))}
 
 
 HANDLERS = {
     "check_links": check_links_task,
+    "parse_resume": resumes.parse_task,
 }

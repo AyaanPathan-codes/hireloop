@@ -1,0 +1,108 @@
+"""The only module that talks to an LLM (CLAUDE.md section 8).
+
+generate(prompt_name, schema, text) -> validated Pydantic object.
+- Prompts are versioned files in services/prompts/<name>.<version>.md; PROMPT_VERSIONS picks the version.
+- The output is constrained to `schema` (JSON schema) and validated; invalid output is retried once.
+- Provider is chosen by LLM_PROVIDER, so switching models is a .env change:
+    ollama        local models (free, for testing), base URL http://localhost:11434
+    openai_compat OpenAI, Groq, OpenRouter, ... (anything with /chat/completions), base URL incl. /v1
+"""
+import json
+from pathlib import Path
+from typing import TypeVar
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from app.core.config import Settings, get_settings
+
+PROMPT_DIR = Path(__file__).parent / "prompts"
+PROMPT_VERSIONS = {
+    "parse_resume": "v1",
+}
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMError(Exception):
+    """The model could not produce valid output (after one retry) or the provider failed."""
+
+
+def load_prompt(name: str) -> tuple[str, str]:
+    version = PROMPT_VERSIONS[name]
+    return version, (PROMPT_DIR / f"{name}.{version}.md").read_text(encoding="utf-8")
+
+
+def _inline_refs(schema: dict) -> dict:
+    """Flatten $ref/$defs (small local models handle flat schemas better) and require every field."""
+    defs = schema.get("$defs", {})
+
+    def walk(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return walk(defs[node["$ref"].split("/")[-1]])
+            out = {k: walk(v) for k, v in node.items() if k not in ("$defs", "title")}
+            if isinstance(out.get("properties"), dict):
+                # Make the model emit every field (null when absent) instead of silently skipping it.
+                # Pydantic defaults still apply when validating.
+                out["required"] = list(out["properties"])
+            return out
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+
+    return walk(schema)
+
+
+def _call_ollama(s: Settings, system: str, user: str, schema: dict, client: httpx.Client) -> str:
+    res = client.post(f"{s.llm_base_url.rstrip('/')}/api/chat", json={
+        "model": s.llm_model,
+        "stream": False,
+        "think": False,
+        "format": schema,
+        "options": {"temperature": 0, "num_ctx": 8192},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    })
+    res.raise_for_status()
+    return res.json()["message"]["content"]
+
+
+def _call_openai_compat(s: Settings, system: str, user: str, schema: dict, client: httpx.Client) -> str:
+    res = client.post(
+        f"{s.llm_base_url.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {s.llm_api_key}"},
+        json={
+            "model": s.llm_model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "output", "schema": schema}},
+        },
+    )
+    res.raise_for_status()
+    return res.json()["choices"][0]["message"]["content"]
+
+
+PROVIDERS = {"ollama": _call_ollama, "openai_compat": _call_openai_compat}
+
+
+def generate(prompt_name: str, schema: type[T], text: str, *,
+             settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> T:
+    s = settings or get_settings()
+    call = PROVIDERS.get(s.llm_provider)
+    if call is None:
+        raise LLMError(f"Unknown LLM_PROVIDER {s.llm_provider!r}")
+    _, system = load_prompt(prompt_name)
+    json_schema = _inline_refs(schema.model_json_schema())
+
+    last_error = ""
+    with httpx.Client(timeout=s.llm_timeout_seconds, transport=transport) as client:
+        for _attempt in range(2):  # one retry on invalid output
+            try:
+                raw = call(s, system, text, json_schema, client)
+            except httpx.HTTPError as e:
+                raise LLMError(f"AI provider request failed ({type(e).__name__})") from e
+            try:
+                return schema.model_validate(json.loads(raw))
+            except (json.JSONDecodeError, ValidationError) as e:
+                last_error = f"{type(e).__name__}: {str(e)[:200]}"
+    raise LLMError(f"AI returned invalid output twice. {last_error}")

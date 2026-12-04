@@ -20,6 +20,9 @@ export default function Layout() {
           <NavLink to="/profile" className={linkClass}>
             Profile
           </NavLink>
+          <NavLink to="/resume" className={linkClass}>
+            Import resume
+          </NavLink>
           <button
             onClick={signOut}
             className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"

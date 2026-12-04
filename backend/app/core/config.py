@@ -15,6 +15,18 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     cors_origins: str = "http://localhost:5173"
 
+    # AI (see services/llm.py). ollama = free local model for testing.
+    llm_provider: str = "ollama"  # ollama | openai_compat
+    llm_model: str = "qwen3.5:4b"
+    llm_base_url: str = "http://localhost:11434"  # openai_compat: e.g. https://api.openai.com/v1
+    llm_api_key: str = ""
+    llm_timeout_seconds: float = 300
+
+    # File storage. Without a service role key, files go to a local folder (dev only).
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "resumes"
+    local_storage_dir: str = ".storage"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

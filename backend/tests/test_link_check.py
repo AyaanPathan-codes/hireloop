@@ -50,7 +50,7 @@ def test_queue_runs_and_retries(db_session):
     db = db_session()
     calls = {"n": 0}
 
-    def flaky(payload):
+    def flaky(payload, _db):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("boom")
@@ -89,7 +89,7 @@ def test_check_links_endpoint_flow(client, auth, make_token, db_session, monkeyp
     assert res.json()["status"] == "queued"
 
     seen = {}
-    monkeypatch.setitem(HANDLERS, "check_links", lambda p: seen.update(p) or
+    monkeypatch.setitem(HANDLERS, "check_links", lambda p, _db: seen.update(p) or
                         {"links": [{"url": u, "ok": True, "status": 200, "note": None} for u in p["urls"]]})
     job_queue.run_one(db_session(), HANDLERS)
     assert seen["urls"] == ["https://github.com/x", "https://demo.example"]

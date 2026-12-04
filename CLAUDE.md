@@ -23,7 +23,7 @@ Out of scope for now: Chrome extension, AI mock interviews, college admin portal
 | Database | **PostgreSQL on Supabase** with pgvector and full-text search. One database for everything. |
 | Auth | **Supabase Auth**: Google login and email OTP. The backend only verifies tokens. |
 | File storage | Supabase Storage (uploaded resumes, generated PDFs, `.tex` files) |
-| AI | LLM API (GPT-5 mini to start) behind one wrapper module `app/services/llm.py`, so providers can be swapped |
+| AI | One wrapper module `app/services/llm.py`; provider set by `LLM_PROVIDER`. **Testing now:** Qwen 3.5 4B via local Ollama (free). **Before launch:** switch to a hosted model (candidates: Claude Haiku 5.5, a GPT mini model); the user decides when. |
 | Resume output | LaTeX templates, compiled with `pdflatex` in a sandbox. Engine already built in `resume_engine/`. |
 | Payments | **Razorpay**: Orders, Checkout, webhooks. One-time credit packs only at launch. |
 | Email | Resend (free tier) |
@@ -125,7 +125,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **user_skills**: `user_id`, `skill_id`, `source` (`resume` | `confirmed` | `declined`), `evidence` (where they used it: a project or internship id, or free text). Primary key: (`user_id`, `skill_id`).
 
-**resumes**: `id`, `user_id`, `original_file_path`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`)
+**resumes**: `id`, `user_id`, `original_file_path` (`<user_id>/resumes/<id>.<ext>`, never the user's filename), `filename`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`), `error` (user-facing reason)
 
 **jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id`, `source_url`, `company`, `title`, `location`, `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector`, `description_hash`, `fetched_at`. Unique: (`source`, `source_id`).
 
@@ -244,9 +244,11 @@ SUPABASE_JWT_AUDIENCE=authenticated
 SUPABASE_JWT_SECRET=          (or use JWKS URL, see note in security.py)
 SUPABASE_SERVICE_ROLE_KEY=    backend only
 SUPABASE_STORAGE_BUCKET=resumes
-LLM_PROVIDER=openai
+LLM_PROVIDER=ollama            ollama | openai_compat (OpenAI, Groq, OpenRouter, ...)
+LLM_MODEL=qwen3.5:4b
+LLM_BASE_URL=http://localhost:11434   openai_compat: include /v1
 LLM_API_KEY=
-LLM_MODEL=gpt-5-mini
+LOCAL_STORAGE_DIR=.storage     used only when SUPABASE_SERVICE_ROLE_KEY is empty (dev)
 ADZUNA_APP_ID=
 ADZUNA_APP_KEY=
 RAZORPAY_KEY_ID=

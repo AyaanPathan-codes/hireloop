@@ -26,7 +26,8 @@ export default function Jobs() {
     queryFn: () => listJobs({ q, location, level, page }),
     placeholderData: (prev) => prev,
     // keep polling while any listed job is still being analysed
-    refetchInterval: (query) => (query.state.data?.items.some((j) => j.analysis_status === "pending") ? 2500 : false),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((j) => j.analysis_status === "pending" || j.fit?.matching === "checking") ? 2500 : false,
   });
 
   return (

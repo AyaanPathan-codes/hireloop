@@ -21,6 +21,16 @@ class ExtractedJob(BaseModel):
     experience_max_years: float | None = None
 
 
+class SkillVerdict(BaseModel):
+    skill: str = ""
+    status: str = "gap"  # have | ask | gap
+    evidence: str | None = None
+
+
+class SkillMatchResult(BaseModel):
+    results: list[SkillVerdict] = []
+
+
 # ---- API ----
 class ManualJobIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -56,12 +66,16 @@ class FitOut(BaseModel):
     reasons: list[str]
     have: list[str]
     missing: list[str]
+    ask: list[str] = []  # related skills the user may have: to confirm (step 5)
+    matching: str = "rules"  # rules | checking (AI running) | ai | ai_failed
 
 
 class JobSkillOut(BaseModel):
     name: str
     importance: str
     have: bool
+    status: str = "gap"  # have | ask | gap | checking
+    evidence: str | None = None  # where the profile shows it: "Coursework: OOPs", "Project: Hireloop"
     alt_group: int | None = None  # skills with the same group are alternatives
 
 

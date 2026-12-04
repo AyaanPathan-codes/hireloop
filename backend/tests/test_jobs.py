@@ -100,9 +100,15 @@ def test_extraction_failure_and_retry_on_repaste(client, auth, db_session, monke
     (0, 2, 1, 3, fit.STRETCH), (0, 3, 3, 3, fit.NOT_YET), (1, 0, 0, 4, fit.NOT_YET), (None, 0, 0, 0, fit.GOOD),
 ])
 def test_fit_rules(years, job_min, have, total, label):
-    required = [[(f"s{i}", f"S{i}")] for i in range(total)]
-    user_keys = {f"s{i}" for i in range(have)}
-    assert fit.compute(years, user_keys, job_min, required).label == label
+    required = [[(f"S{i}", "have" if i < have else "gap")] for i in range(total)]
+    assert fit.compute(years, job_min, required).label == label
+
+
+def test_skills_to_confirm_count_half():
+    f = fit.compute(0, 0, [[("A", "have")], [("B", "ask")], [("C", "ask")], [("D", "gap")]])
+    assert (f.have, f.ask, f.missing) == (["A"], ["B", "C"], ["D"])
+    assert f.reasons[-1] == "You have 1 of 4 required skills; 2 more to confirm."
+    assert f.label == fit.STRETCH  # (1 + 0.5*2) / 4 = 0.5
 
 
 def test_alternatives_count_as_one_requirement(client, auth, db_session, fake_llm):
@@ -121,7 +127,7 @@ def test_alternatives_count_as_one_requirement(client, auth, db_session, fake_ll
 
 
 def test_missing_alternatives_are_shown_together():
-    f = fit.compute(0, set(), 0, [[("java", "Java"), ("go", "Go")]])
+    f = fit.compute(0, 0, [[("Java", "gap"), ("Go", "gap")]])
     assert f.missing == ["Java or Go"]
 
 

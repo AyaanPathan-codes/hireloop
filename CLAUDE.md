@@ -137,7 +137,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **job_skills**: `job_id`, `skill_id`, `importance` (`required` | `nice_to_have`), `alt_group int` (nullable: skills with the same number are alternatives, e.g. "Java or Go"; any one meets the requirement). Primary key: (`job_id`, `skill_id`).
 
-**job_analyses** (cache of the AI result per user and job): `user_id`, `job_id`, `match_score int`, `have_skills jsonb`, `ask_skills jsonb`, `gap_skills jsonb`, `fit_label text`, `created_at`. Unique: (`user_id`, `job_id`).
+**job_analyses** (cache of the AI skill check per user and job): `user_id`, `job_id`, `profile_hash` (the result is valid only while the user's profile is unchanged), `status` (`pending` | `ready` | `failed`), `ai_matches jsonb` (`{skill_key: {status: have|ask|gap, evidence}}`, only for skills the rules couldn't place), `created_at`, `updated_at`. Unique: (`user_id`, `job_id`). have / ask / gap and the fit label are computed on read from the rules (`services/matching.py`: aliases such as OOPs = OOP, coursework, project and experience text, implied skills such as PostgreSQL -> SQL) plus this cache. The job list never starts the AI; opening a job does.
 
 **tailored_resumes**: `id`, `user_id`, `job_id`, `template` (`classic`), `pages int` (1 or 2), `layout_json jsonb` (which bullets were kept or cut), `pdf_path`, `tex_path`, `status` (`building` | `ready` | `failed`), `error`, `created_at`
 

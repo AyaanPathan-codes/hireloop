@@ -9,7 +9,8 @@ export default function JobDetail() {
   const job = useQuery({
     queryKey: ["job", id],
     queryFn: () => getJob(id),
-    refetchInterval: (q) => (q.state.data?.analysis_status === "pending" ? 2000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.analysis_status === "pending" || q.state.data?.fit?.matching === "checking" ? 2000 : false,
   });
   const j = job.data;
   const [editing, setEditing] = useState(false);
@@ -77,6 +78,13 @@ export default function JobDetail() {
               <ul className="mt-2 space-y-1 text-sm text-slate-600">
                 {j.fit.reasons.map((r) => <li key={r}>{r}</li>)}
               </ul>
+              <MatchingNote state={j.fit.matching} />
+              {j.fit.ask.length > 0 && (
+                <p className="mt-2 text-sm text-amber-700">
+                  To confirm: {j.fit.ask.join(", ")}. You may know these from your projects; we'll ask before
+                  they go on a resume.
+                </p>
+              )}
               {j.fit.missing.length > 0 && (
                 <Link to="/profile" className="mt-3 inline-block text-sm text-indigo-600 hover:underline">
                   Have one of the missing skills? Add it to your profile →
@@ -125,6 +133,23 @@ function BasicsForm({ job, onDone }) {
   );
 }
 
+function MatchingNote({ state }) {
+  const text = {
+    checking: "Checking the rest of your profile with AI...",
+    ai: "Checked against your skills, coursework, projects and experience.",
+    ai_failed: "AI check unavailable right now; showing exact matches only.",
+  }[state];
+  return text ? <p className={`mt-2 text-xs ${state === "checking" ? "animate-pulse text-indigo-600" : "text-slate-400"}`}>{text}</p> : null;
+}
+
+const RANK = { have: 0, ask: 1, checking: 2, gap: 3 };
+const MARK = {
+  have: ["✓", "text-emerald-600"],
+  ask: ["?", "text-amber-600"],
+  checking: ["…", "text-indigo-400"],
+  gap: ["○", "text-slate-300"],
+};
+
 function groupAlternatives(skills) {
   const groups = new Map();
   skills.forEach((s, i) => {
@@ -140,15 +165,23 @@ function SkillList({ title, groups }) {
       <h2 className="mb-2 font-medium text-slate-900">{title}</h2>
       <ul className="space-y-1.5 text-sm">
         {groups.map((g) => {
-          const have = g.some((s) => s.have);
+          const best = [...g].sort((a, b) => RANK[a.status] - RANK[b.status])[0];
+          const [mark, color] = MARK[best.status] ?? MARK.gap;
           return (
             <li key={g.map((s) => s.name).join("|")} className="flex items-start gap-2">
-              <span className={have ? "text-emerald-600" : "text-slate-300"}>{have ? "✓" : "○"}</span>
-              <span className={have ? "text-slate-800" : "text-slate-500"}>
-                {g.map((s, i) => (
-                  <span key={s.name}>{i > 0 && <span className="text-slate-400"> or </span>}
-                    <span className={s.have ? "font-medium" : ""}>{s.name}</span></span>
-                ))}
+              <span className={`w-3 shrink-0 text-center font-medium ${color}`}>{mark}</span>
+              <span className="min-w-0">
+                <span className={best.status === "have" ? "text-slate-800" : "text-slate-500"}>
+                  {g.map((s, i) => (
+                    <span key={s.name}>{i > 0 && <span className="text-slate-400"> or </span>}
+                      <span className={s === best && s.status === "have" ? "font-medium" : ""}>{s.name}</span></span>
+                  ))}
+                </span>
+                {best.evidence && best.status !== "gap" && (
+                  <span className="block truncate text-xs text-slate-400" title={best.evidence}>
+                    {best.status === "ask" ? "Maybe: " : ""}{best.evidence}
+                  </span>
+                )}
               </span>
             </li>
           );

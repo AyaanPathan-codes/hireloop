@@ -13,4 +13,5 @@ HANDLERS = {
     "check_links": check_links_task,
     "parse_resume": resumes.parse_task,
     "extract_job": jobs.extract_task,
+    "match_job": jobs.match_task,
 }

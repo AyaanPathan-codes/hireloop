@@ -6,6 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, Uni
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.models.background_job import JsonB
 from app.models.base import Timestamped, uuid_pk
 from app.models.skill import Skill
 
@@ -51,3 +52,21 @@ class JobSkill(Base):
     # Same number = alternatives ("Java or Go"): having any one of them meets the requirement.
     alt_group: Mapped[int | None] = mapped_column(Integer)
     skill: Mapped[Skill] = relationship(lazy="joined")
+
+
+class JobAnalysis(Timestamped, Base):
+    """AI skill matching for one user and job (only the skills the rules couldn't place).
+
+    Valid while `profile_hash` equals the hash of the user's current profile (services/matching.py).
+    `ai_matches`: {matching_key: {"status": "have"|"ask"|"gap", "evidence": str|None}}.
+    """
+
+    __tablename__ = "job_analyses"
+    __table_args__ = (UniqueConstraint("user_id", "job_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("jobs.id", ondelete="CASCADE"))
+    profile_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | ready | failed
+    ai_matches: Mapped[dict] = mapped_column(JsonB, default=dict)

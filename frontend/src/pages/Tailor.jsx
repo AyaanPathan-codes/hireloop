@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
+import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
 export default function Tailor() {
   const { id } = useParams();
@@ -56,7 +57,7 @@ export default function Tailor() {
       <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
       <h1 className="mt-2 text-2xl font-medium text-slate-900">Resume for {d.company || "this job"}</h1>
       <p className="text-sm text-slate-500">
-        {d.job_title} · made {new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+        {d.source === "upload" ? `From ${d.source_name || "your upload"}` : "From your profile"} · made {new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_18rem]">
@@ -91,6 +92,33 @@ export default function Tailor() {
                 Download LaTeX (.tex)
               </button>
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
+            </div>
+          )}
+
+          {d.status === "ready" && d.ats_after && (
+            <div className="rounded-xl border border-slate-200 p-4">
+              <h2 className="font-medium text-slate-900">How you stand now</h2>
+              <div className="mt-3 flex items-center justify-around">
+                {d.ats_before && <AtsRing score={d.ats_before.score} size={56} label="before" />}
+                <span className="text-slate-300">→</span>
+                <AtsRing score={d.ats_after.score} size={72} label="ATS now" />
+              </div>
+              <p className="mt-2 text-center text-sm text-slate-600">
+                {d.ats_before && d.ats_after.score > d.ats_before.score
+                  ? `ATS score up ${d.ats_after.score - d.ats_before.score} points for this job.`
+                  : "Your wording already matched this job; the score is limited by skills you don't have yet."}
+              </p>
+              {d.match_score != null && (
+                <p className="mt-1 text-center text-xs text-slate-500">Skill match for this job: <span className="font-medium text-slate-700">{d.match_score}%</span></p>
+              )}
+              {d.ats_after.missing?.length > 0 && (
+                <p className="mt-3 text-xs text-slate-500">
+                  <span className="font-medium text-slate-700">Still missing:</span> {d.ats_after.missing.slice(0, 8).join(", ")}
+                  {d.ats_after.missing.length > 8 && ` +${d.ats_after.missing.length - 8} more`}.{" "}
+                  Used one of these? Confirm it on the job page and rebuild.
+                </p>
+              )}
+              <div className="mt-2"><AtsChecks ats={d.ats_after} /></div>
             </div>
           )}
 

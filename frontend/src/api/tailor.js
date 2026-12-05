@@ -8,3 +8,10 @@ export const rebuildTailor = (id, body) => api(`/tailor/${id}/rebuild`, { method
 // Links work for 10 minutes: fetch one right before opening it.
 export const downloadLink = (id, format, inline = false) =>
   api(`/tailor/${id}/download?format=${format}${inline ? "&inline=true" : ""}`);
+export const startTailorFromUpload = (jobId, pages, file) => {
+  const body = new FormData();
+  body.append("job_id", jobId);
+  body.append("pages", String(pages));
+  body.append("file", file);
+  return api("/tailor/upload", { method: "POST", body });
+};

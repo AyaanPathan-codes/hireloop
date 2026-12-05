@@ -29,7 +29,8 @@ def extract_text(data: bytes, kind: str) -> str:
             with pdfplumber.open(io.BytesIO(data)) as pdf:
                 if len(pdf.pages) > 6:
                     raise UnreadableResume("Resume has more than 6 pages.")
-                text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                # x_tolerance 1.5: tightly set PDFs (LaTeX) otherwise lose their spaces ("ImplementedRediscaching")
+                text = "\n".join(page.extract_text(x_tolerance=1.5) or "" for page in pdf.pages)
         else:
             d = docx.Document(io.BytesIO(data))
             parts = [p.text for p in d.paragraphs]

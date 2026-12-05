@@ -33,7 +33,7 @@ export default function ApplicationDialog({ app, onClose }) {
   });
   const remove = useMutation({ mutationFn: () => deleteApplication(app.id), onSuccess: done });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const field = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+  const field = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
   const label = "text-xs font-medium text-slate-600";
 
   if (referral) return <ReferralDialog job={{ id: app.job_id, title: app.title, company: app.company }} onClose={() => setReferral(false)} />;
@@ -44,7 +44,7 @@ export default function ApplicationDialog({ app, onClose }) {
       <form className="p-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-medium text-slate-900">{app.title}</h2>
+            <h2 className="truncate text-sm font-semibold text-slate-900">{app.title}</h2>
             <p className="truncate text-sm text-slate-500">{app.company}{app.location ? ` · ${app.location}` : ""}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 text-xl leading-none text-slate-400 hover:text-slate-700">×</button>
@@ -58,7 +58,7 @@ export default function ApplicationDialog({ app, onClose }) {
         <div className="mt-5 space-y-4">
           <div>
             <p className={label}>Stage</p>
-            <div className="mt-1 grid grid-cols-5 gap-1 rounded-md border border-slate-300 p-0.5 text-xs" role="group">
+            <div className="mt-1 grid grid-cols-5 gap-1 rounded-lg border border-slate-300 p-0.5 text-xs" role="group">
               {STATUSES.map((s) => (
                 <button key={s.key} type="button" onClick={() => setForm({ ...form, status: s.key })}
                   className={`rounded px-1 py-1.5 font-medium ${form.status === s.key ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`}>
@@ -107,7 +107,7 @@ export default function ApplicationDialog({ app, onClose }) {
             {sure ? "Sure? Remove" : "Remove"}
           </button>
           <button type="button" onClick={onClose} className="ml-auto rounded-md px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
-          <button disabled={save.isPending} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+          <button disabled={save.isPending} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
             {save.isPending ? "Saving..." : "Save"}
           </button>
         </div>

@@ -25,9 +25,9 @@ export default function TrackCard({ job }) {
   const label = STATUSES.find((s) => s.key === app?.status)?.label;
 
   return (
-    <div className="rounded-xl border border-slate-200 p-4">
+    <div className="rounded-xl border border-slate-200 bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-medium text-slate-900">Your application</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Your application</h2>
         {app && <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[app.status]}`}>{label}</span>}
       </div>
 
@@ -36,7 +36,7 @@ export default function TrackCard({ job }) {
           <p className="mt-1 text-sm text-slate-500">Track it on your board and get a follow-up reminder.</p>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button disabled={busy} onClick={() => save.mutate("saved")}
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Save</button>
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Save</button>
             <button disabled={busy} onClick={() => save.mutate("applied")}
               className="rounded-md bg-ink px-3 py-2 text-sm font-medium text-on-ink hover:bg-ink/90 disabled:opacity-50">I applied</button>
           </div>

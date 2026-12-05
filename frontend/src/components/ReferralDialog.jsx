@@ -36,7 +36,7 @@ export default function ReferralDialog({ job, onClose }) {
   };
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const tooLong = channel === "linkedin_note" ? text.length > 300 : words > 80;
-  const field = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+  const field = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
   const pill = (on) => `rounded-full border px-3 py-1 text-xs font-medium ${on
     ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:border-slate-400"}`;
 
@@ -46,7 +46,7 @@ export default function ReferralDialog({ job, onClose }) {
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-medium text-slate-900">Ask for a referral</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Ask for a referral</h2>
             <p className="text-sm text-slate-500">{job.title} · {job.company}</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="rounded-md px-2 text-xl leading-none text-slate-400 hover:text-slate-700">×</button>
@@ -72,7 +72,7 @@ export default function ReferralDialog({ job, onClose }) {
             {channel === "linkedin_note" && <p className="mt-1 text-xs text-slate-400">LinkedIn notes are limited to 300 characters.</p>}
           </div>
           <button onClick={() => write.mutate()} disabled={write.isPending}
-            className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+            className="w-full rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
             {write.isPending ? "Writing..." : text ? "Write again" : "Write my message"}
           </button>
           {write.isError && <p className="text-sm text-red-600">{write.error.message}</p>}
@@ -94,7 +94,7 @@ export default function ReferralDialog({ job, onClose }) {
               <span className="text-slate-400">Edit it to sound like you.</span>
             </div>
             <button onClick={copy}
-              className="mt-3 w-full rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               {copied ? "Copied ✓" : "Copy message"}
             </button>
           </div>

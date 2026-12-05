@@ -3,8 +3,8 @@ import { Navigate } from "react-router-dom";
 import { supabase } from "./supabase.js";
 import { useAuth } from "./AuthProvider.jsx";
 
-const inputClass = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
-const primaryButton = "w-full rounded-md bg-indigo-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
+const inputClass = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
+const primaryButton = "w-full rounded-lg bg-ink px-3 py-2.5 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50";
 
 // Google login + email OTP (6-digit code), per CLAUDE.md section 2.
 export default function LoginPage() {
@@ -51,7 +51,7 @@ export default function LoginPage() {
       <button
         onClick={google}
         disabled={busy}
-        className="mt-4 w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
       >
         Continue with Google
       </button>

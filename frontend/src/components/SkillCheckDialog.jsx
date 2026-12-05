@@ -46,13 +46,13 @@ export default function SkillCheckDialog({ skills, jobId, onClose }) {
           <Question key={skill.name} skill={skill} onDone={next} />
         ) : (
           <div className="mt-4">
-            <h2 className="text-lg font-medium text-slate-900">All done</h2>
+            <h2 className="text-sm font-semibold text-slate-900">All done</h2>
             <p className="mt-1 text-sm text-slate-600">
               {answered
                 ? "Your answers are saved. We won't ask about these skills again."
                 : "No answers saved. You can confirm these skills any time from this job."}
             </p>
-            <button onClick={finish} className="mt-5 w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+            <button onClick={finish} className="mt-5 w-full rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90">
               Back to the job
             </button>
           </div>
@@ -91,7 +91,7 @@ function Question({ skill, onDone }) {
   if (step === "ask") {
     return (
       <div className="mt-4">
-        <h2 className="text-lg font-medium text-slate-900">Have you used {skill.name}?</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Have you used {skill.name}?</h2>
         {skill.evidence && (
           <p className="mt-1 text-sm text-slate-500">
             Your profile suggests it might be: <span className="text-slate-700">{skill.evidence}</span>
@@ -104,14 +104,14 @@ function Question({ skill, onDone }) {
         <div className="mt-5 grid grid-cols-2 gap-3">
           <button
             onClick={() => setStep("where")}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90"
           >
             Yes, I have
           </button>
           <button
             disabled={save.isPending}
             onClick={() => save.mutate({ decision: "declined" })}
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             {save.isPending ? "Saving..." : "No, not yet"}
           </button>
@@ -125,7 +125,7 @@ function Question({ skill, onDone }) {
       className="mt-4"
       onSubmit={(e) => { e.preventDefault(); if (where) save.mutate({ decision: "confirmed", evidence }); }}
     >
-      <h2 className="text-lg font-medium text-slate-900">Where did you use {skill.name}?</h2>
+      <h2 className="text-sm font-semibold text-slate-900">Where did you use {skill.name}?</h2>
       <div className="mt-3 space-y-1.5">
         {places.map((p) => (
           <Choice key={p} value={p} checked={place === p} onChange={setPlace}>{p}</Choice>
@@ -138,7 +138,7 @@ function Question({ skill, onDone }) {
             value={other}
             onChange={(e) => setOther(e.target.value)}
             placeholder="e.g. College course project, hackathon, online course"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         )}
       </div>
@@ -149,14 +149,14 @@ function Question({ skill, onDone }) {
           value={detail}
           onChange={(e) => setDetail(e.target.value)}
           placeholder={`e.g. Used ${skill.name} to ...`}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="mt-1 w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
         />
       </label>
       {save.isError && <p className="mt-3 text-sm text-red-600">{save.error.message}</p>}
       <div className="mt-5 flex items-center gap-3">
         <button
           disabled={!where || save.isPending}
-          className="flex-1 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="flex-1 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50"
         >
           {save.isPending ? "Saving..." : "Confirm"}
         </button>

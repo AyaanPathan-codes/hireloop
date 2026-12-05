@@ -7,6 +7,8 @@ import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
 import TailorCard from "../components/TailorCard.jsx";
 import AtsMeter from "../components/AtsMeter.jsx";
 import TrackCard from "../components/TrackCard.jsx";
+import { Briefcase } from "lucide-react";
+import { Page, btn } from "../components/ui.jsx";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -20,40 +22,30 @@ export default function JobDetail() {
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(null); // skills shown in the ask-first dialog
 
-  if (job.isError) return <main className="mx-auto max-w-4xl px-4 py-8 text-red-600">{job.error.message}</main>;
-  if (!j) return <main className="mx-auto max-w-4xl px-4 py-8 text-slate-500">Loading...</main>;
+  if (job.isError) return <Page icon={Briefcase} title="Job" back={{ to: "/jobs", label: "Jobs" }}><p className="text-sm text-red-600">{job.error.message}</p></Page>;
+  if (!j) return <Page icon={Briefcase} title="Loading…" back={{ to: "/jobs", label: "Jobs" }}><div className="h-72 animate-pulse rounded-xl bg-slate-50" /></Page>;
 
   const required = groupAlternatives(j.skills.filter((s) => s.importance === "required"));
   const nice = j.skills.filter((s) => s.importance === "nice_to_have");
   const toConfirm = j.skills.filter((s) => s.status === "ask");
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <Link to="/jobs" className="text-sm text-slate-500 hover:text-slate-800">← Jobs</Link>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-        {editing ? (
-          <BasicsForm job={j} onDone={() => setEditing(false)} />
-        ) : (
-          <div>
-            <h1 className={`text-2xl font-medium ${j.title ? "text-slate-900" : "text-slate-400"}`}>
-              {j.title || (j.analysis_status === "pending" ? "Reading job..." : "Untitled job")}
-            </h1>
-            <p className="text-slate-500">{[j.company, j.location].filter(Boolean).join(" · ")}</p>
-            {j.editable && j.analysis_status !== "pending" && (
-              <button onClick={() => setEditing(true)} className="mt-1 text-sm text-indigo-600 hover:underline">
-                {j.title && j.company ? "Edit details" : "Add the missing title or company"}
-              </button>
-            )}
-          </div>
+    <Page icon={Briefcase} back={{ to: "/jobs", label: "Jobs" }} width="max-w-4xl"
+      title={j.title || (j.analysis_status === "pending" ? "Reading job…" : "Untitled job")}
+      subtitle={[j.company, j.location].filter(Boolean).join(" · ")}
+      actions={<>
+        {j.editable && j.analysis_status !== "pending" && !editing && (
+          <button onClick={() => setEditing(true)} className={btn.ghost}>
+            {j.title && j.company ? "Edit details" : "Add the missing title or company"}
+          </button>
         )}
         {j.source_url && (
-          <a href={j.source_url} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline">
-            Open original post ↗
-          </a>
+          <a href={j.source_url} target="_blank" rel="noopener noreferrer" className={btn.outline}>Original post ↗</a>
         )}
-      </div>
+      </>}>
+      {editing && <div className="mb-4"><BasicsForm job={j} onDone={() => setEditing(false)} /></div>}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <LevelBadge level={j.experience_label} min={j.experience_min_years} max={j.experience_max_years} />
         <FitBadge fit={j.fit} status={j.analysis_status} />
       </div>
@@ -68,16 +60,16 @@ export default function JobDetail() {
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_18rem]">
         <section className="order-2 md:order-1">
-          <h2 className="mb-2 font-medium text-slate-900">Job description</h2>
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Job description</h2>
           {j.source === "adzuna" && <PreviewNotice job={j} />}
-          <div className="whitespace-pre-wrap rounded-xl border border-slate-200 p-4 text-sm leading-relaxed text-slate-700">
+          <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-surface p-4 text-sm leading-relaxed text-slate-700">
             {j.description}
           </div>
         </section>
 
         <aside className="order-1 space-y-4 md:order-2">
           {j.analysis_status === "pending" && (
-            <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-500">Reading the job's skills...</div>
+            <div className="rounded-xl border border-slate-200 bg-surface p-4 text-sm text-slate-500">Reading the job's skills...</div>
           )}
           {j.analysis_status === "failed" && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -85,8 +77,8 @@ export default function JobDetail() {
             </div>
           )}
           {j.fit && (
-            <div className="rounded-xl border border-slate-200 p-4">
-              <h2 className="font-medium text-slate-900">Your match</h2>
+            <div className="rounded-xl border border-slate-200 bg-surface p-4">
+              <h2 className="text-sm font-semibold text-slate-900">Your match</h2>
               <MatchMeter fit={j.fit} />
               <ul className="mt-2 space-y-1 text-sm text-slate-600">
                 {j.fit.reasons.map((r) => <li key={r}>{r}</li>)}
@@ -123,7 +115,7 @@ export default function JobDetail() {
         </aside>
       </div>
       {asking && <SkillCheckDialog skills={asking} jobId={j.id} onClose={() => setAsking(null)} />}
-    </main>
+    </Page>
   );
 }
 
@@ -138,7 +130,7 @@ function BasicsForm({ job, onDone }) {
       onDone();
     },
   });
-  const input = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+  const input = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   return (
     <form className="w-full max-w-xl space-y-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -149,7 +141,7 @@ function BasicsForm({ job, onDone }) {
       </div>
       {save.isError && <p className="text-sm text-red-600">{save.error.message}</p>}
       <div className="flex gap-3">
-        <button disabled={save.isPending} className="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+        <button disabled={save.isPending} className="rounded-lg bg-ink px-4 py-1.5 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
           {save.isPending ? "Saving..." : "Save"}
         </button>
         <button type="button" onClick={onDone} className="text-sm text-slate-600 hover:text-slate-900">Cancel</button>
@@ -199,7 +191,7 @@ function PreviewNotice({ job }) {
           <div className="mt-2 flex items-center gap-3">
             <button
               disabled={text.trim().length < 50 || save.isPending}
-              className="rounded-md bg-indigo-600 px-4 py-1.5 font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-lg bg-ink px-4 py-1.5 font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50"
             >
               {save.isPending ? "Saving..." : "Use full post"}
             </button>
@@ -240,8 +232,8 @@ function groupAlternatives(skills) {
 
 function SkillList({ title, groups, onAsk }) {
   return (
-    <div className="rounded-xl border border-slate-200 p-4">
-      <h2 className="mb-2 font-medium text-slate-900">{title}</h2>
+    <div className="rounded-xl border border-slate-200 bg-surface p-4">
+      <h2 className="mb-2 text-sm font-semibold text-slate-900">{title}</h2>
       <ul className="space-y-1.5 text-sm">
         {groups.map((g) => {
           const best = [...g].sort((a, b) => RANK[a.status] - RANK[b.status])[0];

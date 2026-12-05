@@ -32,7 +32,7 @@ export default function TailorCard({ job }) {
   const ready = job.analysis_status === "ready";
   const left = quota.data?.left;
   const missing = start.error?.code === "PROFILE_INCOMPLETE" ? start.error.details?.missing ?? [] : [];
-  const seg = (on) => `rounded px-3 py-1 ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`;
+  const seg = (on) => `rounded px-3 py-1 ${on ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`;
 
   return (
     <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
@@ -43,7 +43,7 @@ export default function TailorCard({ job }) {
 
       <p className="mt-3 text-xs font-medium text-slate-500">Start from</p>
       <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Resume to start from"
-        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+        className="mt-1 w-full rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
         <option value="profile">My profile</option>
         {saved.data?.length > 0 && (
           <optgroup label="Your resumes">
@@ -64,7 +64,7 @@ export default function TailorCard({ job }) {
           <input ref={fileInput} type="file" accept=".pdf,.docx" className="hidden"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <button type="button" onClick={() => fileInput.current?.click()}
-            className="w-full truncate rounded-md border border-dashed border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-600 hover:border-indigo-400">
+            className="w-full truncate rounded-md border border-dashed border-slate-300 bg-surface px-3 py-2 text-left text-sm text-slate-600 hover:border-indigo-400">
             {file ? file.name : "Choose a PDF or DOCX (max 5 MB)"}
           </button>
           <p className="mt-1 text-xs text-slate-500">Used for this job only. Your profile isn't changed.</p>
@@ -72,7 +72,7 @@ export default function TailorCard({ job }) {
       )}
 
       <p className="mt-3 text-xs font-medium text-slate-500">Length</p>
-      <div className="mt-1 inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm" role="group" aria-label="Pages">
+      <div className="mt-1 inline-flex rounded-md border border-slate-300 bg-surface p-0.5 text-sm" role="group" aria-label="Pages">
         {[1, 2].map((n) => (
           <button key={n} type="button" onClick={() => setPages(n)} className={seg(pages === n)}>
             {n} page{n > 1 ? "s" : ""}{n === rec && <span className="ml-1 text-[10px] opacity-70">★</span>}

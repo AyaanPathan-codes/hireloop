@@ -69,11 +69,11 @@ export default function Jobs() {
       <form className="mt-6 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); update(draft); }}>
         <input className={`${input} min-w-[14rem] flex-1`} placeholder="Search title, company or skills"
           value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
-        <select className={`${input} w-44 bg-white`} value={city} onChange={(e) => update({ city: e.target.value })}
+        <select className={`${input} w-44 bg-surface`} value={city} onChange={(e) => update({ city: e.target.value })}
           aria-label="City">
           {CITIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
-        <select className={`${input} w-40 bg-white`} value={posted} onChange={(e) => update({ posted_within: e.target.value })}
+        <select className={`${input} w-40 bg-surface`} value={posted} onChange={(e) => update({ posted_within: e.target.value })}
           aria-label="Posted">
           {POSTED.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
@@ -90,7 +90,7 @@ export default function Jobs() {
       <div className="mt-3 flex flex-wrap gap-2">
         {LEVELS.map(([value, label]) => (
           <button key={value} onClick={() => update({ level: value })}
-            className={`rounded-full px-3 py-1 text-sm ${level === value ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+            className={`rounded-full px-3 py-1 text-sm ${level === value ? "bg-ink text-on-ink" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
             {label}
           </button>
         ))}

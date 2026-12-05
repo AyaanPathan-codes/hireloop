@@ -40,7 +40,7 @@ export default function ApplicationDialog({ app, onClose }) {
 
   return (
     <dialog ref={dialog} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      className="w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/40">
+      className="w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-black/50">
       <form className="p-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -61,7 +61,7 @@ export default function ApplicationDialog({ app, onClose }) {
             <div className="mt-1 grid grid-cols-5 gap-1 rounded-md border border-slate-300 p-0.5 text-xs" role="group">
               {STATUSES.map((s) => (
                 <button key={s.key} type="button" onClick={() => setForm({ ...form, status: s.key })}
-                  className={`rounded px-1 py-1.5 font-medium ${form.status === s.key ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+                  className={`rounded px-1 py-1.5 font-medium ${form.status === s.key ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`}>
                   {s.label}
                 </button>
               ))}

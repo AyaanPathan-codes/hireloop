@@ -7,6 +7,7 @@ import { listTailors } from "../api/tailor.js";
 import ApplicationDialog from "../components/ApplicationDialog.jsx";
 import Avatar from "../components/Avatar.jsx";
 import Board from "../components/Board.jsx";
+import HomeIntro from "../components/HomeIntro.jsx";
 import NewApplicationDialog from "../components/NewApplicationDialog.jsx";
 import { useMissingInfo, useProfile } from "../hooks/useProfile.js";
 
@@ -117,9 +118,10 @@ export default function Dashboard() {
 
   return (
     <div className="min-w-0">
-      <header className="border-b border-slate-200 px-6 pt-5">
-        <p className="text-[13px] text-slate-500">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
-        <h1 className="mt-0.5 text-lg font-semibold text-slate-900">Applications</h1>
+      <HomeIntro />
+      <header id="board" className="scroll-mt-2 border-b border-slate-200 px-6 pt-5">
+        <p className="text-xs text-slate-500">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
+        <h2 className="mt-0.5 text-base font-semibold text-slate-900">Your applications</h2>
         <nav className="mt-3 flex gap-5" aria-label="Views">
           <button onClick={() => setTab("board")} className={tabClass(tab === "board")}>
             <KanbanSquare size={15} /> Board
@@ -133,7 +135,7 @@ export default function Dashboard() {
 
       <div className="flex flex-wrap items-center gap-2 px-6 py-4">
         <button onClick={() => setAdding("applied")}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-[13px] font-medium text-white hover:bg-slate-800">
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-[13px] font-medium text-on-ink hover:bg-ink/90">
           <Plus size={15} /> New application
         </button>
         {filtering || filter ? (

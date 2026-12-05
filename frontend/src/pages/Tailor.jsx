@@ -191,7 +191,7 @@ export default function Tailor() {
                 {[1, 2].map((n) => (
                   <button key={n} type="button" disabled={busy}
                     onClick={() => n !== d.pages_requested && rebuild.mutate({ pages: n })}
-                    className={`rounded px-3 py-1 ${d.pages_requested === n ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+                    className={`rounded px-3 py-1 ${d.pages_requested === n ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`}>
                     {n} page{n > 1 ? "s" : ""}
                   </button>
                 ))}

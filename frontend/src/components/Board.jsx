@@ -21,7 +21,7 @@ function Card({ a, dragging, onOpen, onDragStart, onDragEnd }) {
     <li draggable onDragStart={(e) => onDragStart(e, a)} onDragEnd={onDragEnd} onClick={() => onOpen(a)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(a); } }}
       tabIndex={0} role="button" aria-label={`${a.title} at ${a.company}`}
-      className={`relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-slate-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${dragging ? "opacity-40" : ""}`}>
+      className={`relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-slate-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${dragging ? "opacity-40" : ""}`}>
       {late && <span className="absolute inset-x-0 top-0 h-0.5 bg-red-500" aria-hidden="true" />}
       <p className="line-clamp-2 text-sm font-medium leading-snug text-slate-900">{a.title}</p>
       <p className="mt-0.5 truncate text-[13px] text-slate-500">{a.company}{a.location ? ` · ${a.location}` : ""}</p>

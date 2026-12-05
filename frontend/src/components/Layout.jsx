@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Briefcase, ClipboardPaste, FileStack, Gauge, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search,
-  Sparkles, Upload, User, X,
+  Briefcase, ClipboardPaste, FileStack, Gauge, Home, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen,
+  Search, Sparkles, Sun, Upload, User, X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -9,6 +9,7 @@ import { listApplications } from "../api/applications.js";
 import { signOut } from "../auth/AuthProvider.jsx";
 import { useMe } from "../hooks/useMe.js";
 import { useProfile } from "../hooks/useProfile.js";
+import { useTheme } from "../theme.js";
 import Avatar from "./Avatar.jsx";
 
 const GROUPS = [
@@ -50,7 +51,7 @@ function Sidebar({ collapsed, onToggle, onNavigate }) {
 
   const item = ({ isActive }) =>
     `group flex h-9 items-center gap-2.5 rounded-lg text-sm transition-colors ${collapsed ? "justify-center px-0" : "px-2.5"} ${
-      isActive ? "bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200/70" : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"}`;
+      isActive ? "bg-surface font-medium text-slate-900 shadow-sm ring-1 ring-slate-200/70" : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"}`;
 
   return (
     <div className="flex h-full flex-col">
@@ -83,8 +84,8 @@ function Sidebar({ collapsed, onToggle, onNavigate }) {
         }}>
           <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs..." aria-label="Search jobs"
-            className="h-9 w-full rounded-lg bg-slate-200/50 pl-8 pr-12 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 font-sans text-[10px] font-medium text-slate-400">
+            className="h-9 w-full rounded-lg bg-slate-200/50 pl-8 pr-12 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-surface px-1.5 font-sans text-[10px] font-medium text-slate-400">
             {isMac ? "⌘K" : "Ctrl K"}
           </kbd>
         </form>
@@ -115,11 +116,39 @@ function Sidebar({ collapsed, onToggle, onNavigate }) {
         ))}
       </nav>
 
+      <ThemeSwitch collapsed={collapsed} />
       <button onClick={signOut} title={collapsed ? "Log out" : undefined}
         className={`mt-2 flex h-9 items-center gap-2.5 rounded-lg text-sm text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 ${collapsed ? "justify-center" : "px-2.5"}`}>
         <LogOut size={17} strokeWidth={1.75} />
         {!collapsed && "Log out"}
       </button>
+    </div>
+  );
+}
+
+const THEMES = [["light", Sun, "Light"], ["system", Monitor, "System"], ["dark", Moon, "Dark"]];
+
+function ThemeSwitch({ collapsed }) {
+  const [theme, setTheme] = useTheme();
+  if (collapsed) {  // one button that cycles
+    const i = THEMES.findIndex(([k]) => k === theme);
+    const [, Icon, label] = THEMES[i];
+    return (
+      <button onClick={() => setTheme(THEMES[(i + 1) % 3][0])} title={`Theme: ${label}`} aria-label={`Theme: ${label}`}
+        className="mt-2 flex h-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/50 hover:text-slate-900">
+        <Icon size={17} strokeWidth={1.75} />
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-slate-200/50 p-0.5" role="radiogroup" aria-label="Theme">
+      {THEMES.map(([k, Icon, label]) => (
+        <button key={k} role="radio" aria-checked={theme === k} onClick={() => setTheme(k)} title={label}
+          className={`flex h-7 items-center justify-center gap-1.5 rounded-md text-xs ${theme === k
+            ? "bg-surface font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+          <Icon size={13} /> {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -135,15 +164,15 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/80 font-sans text-slate-800 md:flex md:h-screen">
+    <div className="min-h-screen bg-canvas font-sans text-slate-800 md:flex md:h-screen">
       {/* phones: top bar + drawer */}
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 md:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-surface px-3 py-2 md:hidden">
         <button onClick={() => setDrawer(true)} aria-label="Open menu" className="rounded-md p-2 text-slate-600 hover:bg-slate-100"><Menu size={20} /></button>
         <span className="font-semibold text-slate-900">Hireloop</span>
       </header>
       {drawer && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-0 bg-black/40" onClick={() => setDrawer(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 bg-slate-100 p-3 shadow-xl">
             <button onClick={() => setDrawer(false)} aria-label="Close menu" className="absolute right-3 top-3 rounded-md p-1.5 text-slate-500 hover:bg-slate-200"><X size={18} /></button>
             <Sidebar collapsed={false} onNavigate={() => setDrawer(false)} />
@@ -155,7 +184,7 @@ export default function Layout() {
         <Sidebar collapsed={collapsed} onToggle={toggle} />
       </aside>
       <div className="min-w-0 flex-1 md:py-2 md:pr-2">
-        <div className="min-h-[calc(100vh-3.5rem)] bg-white md:h-full md:min-h-0 md:overflow-y-auto md:rounded-xl md:border md:border-slate-200/80 md:shadow-sm">
+        <div className="min-h-[calc(100vh-3.5rem)] bg-surface md:h-full md:min-h-0 md:overflow-y-auto md:rounded-xl md:border md:border-slate-200/80 md:shadow-sm">
           <Outlet />
         </div>
       </div>

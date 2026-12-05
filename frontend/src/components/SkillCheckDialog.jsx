@@ -35,7 +35,7 @@ export default function SkillCheckDialog({ skills, jobId, onClose }) {
     <dialog
       ref={dialog}
       onCancel={(e) => { e.preventDefault(); finish(); }}
-      className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/40"
+      className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-0 shadow-xl backdrop:bg-black/50"
     >
       <div className="p-6">
         <div className="flex items-center justify-between text-xs text-slate-400">

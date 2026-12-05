@@ -42,7 +42,7 @@ export default function ReferralDialog({ job, onClose }) {
 
   return (
     <dialog ref={dialog} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      className="w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/40">
+      className="w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-black/50">
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
           <div>

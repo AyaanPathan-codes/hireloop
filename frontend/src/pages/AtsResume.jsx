@@ -42,7 +42,7 @@ export default function AtsResume() {
   const jdOk = target === "general" || jd.trim().length >= 50;
   const canRun = jdOk && (source !== "new" || file) && left !== 0 && !start.isPending;
   const missing = start.error?.code === "PROFILE_INCOMPLETE" ? start.error.details?.missing ?? [] : [];
-  const seg = (on) => `rounded px-3 py-1.5 ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`;
+  const seg = (on) => `rounded px-3 py-1.5 ${on ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`;
   const field = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
   const step = "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-medium text-white";
 

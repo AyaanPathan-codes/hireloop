@@ -193,7 +193,7 @@ function PreviewNotice({ job }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Paste the whole job description from the original post"
-            className="w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-md border border-amber-300 bg-surface px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
           />
           {save.isError && <p className="mt-1 text-red-600">{save.error.message}</p>}
           <div className="mt-2 flex items-center gap-3">

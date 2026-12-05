@@ -1,22 +1,26 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { checkAts } from "../api/ats.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
 // Check any resume: paste text or upload a file, with an optional job description. Nothing is saved.
 export default function AtsCheck() {
   const [mode, setMode] = useState("upload"); // upload | paste
-  const [file, setFile] = useState(null);
+  const location = useLocation();
+  const [file, setFile] = useState(location.state?.file ?? null); // dropped on Home
   const [text, setText] = useState("");
   const [jd, setJd] = useState("");
   const fileInput = useRef(null);
   const check = useMutation({
     mutationFn: () => checkAts({ file: mode === "upload" ? file : null, text: mode === "paste" ? text : "", jobDescription: jd }),
   });
+  useEffect(() => {  // a file dropped on Home: check it straight away
+    if (location.state?.file) check.mutate();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const r = check.data;
   const canRun = (mode === "upload" ? !!file : text.trim().length >= 100) && !check.isPending;
-  const seg = (on) => `rounded px-3 py-1 ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`;
+  const seg = (on) => `rounded px-3 py-1 ${on ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`;
   const area = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
 
   return (

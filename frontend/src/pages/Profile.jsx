@@ -381,7 +381,7 @@ function ProfileForm({ profile }) {
           </div>
         )}
 
-        <div className="sticky bottom-0 mt-8 flex items-center gap-4 border-t border-slate-200 bg-white py-4">
+        <div className="sticky bottom-0 mt-8 flex items-center gap-4 border-t border-slate-200 bg-surface py-4">
           <button
             type="submit"
             disabled={save.isPending}

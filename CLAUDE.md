@@ -215,7 +215,8 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `GET /applications`, `POST /applications`, `PATCH /applications/{id}`, `DELETE /applications/{id}`
 - `POST /applications/{id}/mark-applied` sets `applied_at`, `follow_up_at = now + 7 days`, and status `applied`
 - Built in step 7 (`services/applications.py`): one card per job per user (adding the same job again returns it, 200); typed-in jobs have `job_id` null plus `company`, `title`, optional `job_url` (http(s) only). Moving to `applied` sets `applied_at` and a follow-up 7 days later if not set; `offer`/`rejected` clear the follow-up. `tailored_resume_id` must be the user's own, not deleted. `GET /applications?job_id=` for the job page. `follow_up_due` is computed on read. Follow-ups show in the app (Tracker banner, nav badge); reminder emails come with Resend later.
-- Frontend: `/tracker` board (drag cards between stages, click to edit), Save / I applied on the job page, "I applied with this resume" on the resume page.
+- Frontend: the board is on Home `/` (`/tracker` redirects there), under a short intro about Hireloop (hideable); drag cards between stages, click to edit. Save / I applied on the job page, "I applied with this resume" on the resume page.
+- UI theme: light / dark / system (sidebar switch, `src/theme.js`, saved per device). Dark mode remaps the slate and color scales in `index.css`, so pages use plain `slate-*` classes plus `bg-surface`, `bg-canvas`, `bg-ink` / `text-on-ink`; avoid `bg-white` and `bg-slate-900`. Root font size 15px (compact scale).
 
 **Credits and payments**
 - `GET /credits` (balance, free quota left, last 20 entries)

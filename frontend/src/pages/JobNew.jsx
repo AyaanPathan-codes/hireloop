@@ -76,7 +76,7 @@ export default function JobNew() {
       <div className="mt-6 inline-flex rounded-lg bg-slate-100 p-1 text-sm">
         {[["link", "Paste a link"], ["text", "Paste the text"]].map(([m, label]) => (
           <button key={m} type="button" onClick={() => { setMode(m); setNotice(null); setSite(null); }}
-            className={`rounded-md px-4 py-1.5 ${mode === m ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+            className={`rounded-md px-4 py-1.5 ${mode === m ? "bg-surface font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
             {label}
           </button>
         ))}

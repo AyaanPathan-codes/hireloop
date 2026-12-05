@@ -1,0 +1,85 @@
+%% Classic one-column ATS-friendly resume template.
+%% Jinja2 delimiters are changed so they never clash with LaTeX braces:
+%%   triple round brackets         -> print a value (already LaTeX-escaped by the engine)
+%%   round bracket + star pairs    -> logic (if / for)
+\documentclass[10pt]{article}
+\usepackage[a4paper,top=((( layout.margin_top ))),bottom=((( layout.margin_bottom ))),left=((( layout.margin_side ))),right=((( layout.margin_side )))]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+
+%% Make the PDF readable by ATS parsers: real text, proper unicode mapping.
+\pdfgentounicode=1
+\input{glyphtounicode}
+
+\definecolor{linkblue}{RGB}{40,90,200}
+\newcommand{\link}[2]{\href{#1}{\color{linkblue}#2}}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\tabcolsep}{0pt}
+\raggedbottom
+\raggedright
+
+%% Section headings: bold caps with a full-width rule underneath
+\titleformat{\section}{\normalsize\bfseries}{}{0pt}{\MakeUppercase}[\vspace{-9pt}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\section}{0pt}{((( layout.section_gap )))}{3pt}
+
+\setlist[itemize]{leftmargin=1.2em,topsep=1pt,itemsep=((( layout.item_sep ))),parsep=0pt,partopsep=0pt,label=\textbullet}
+
+%% Entry heading: left text, right-aligned date/link
+\newcommand{\entry}[2]{\begin{tabularx}{\linewidth}{@{}X@{}r@{}}#1 & #2\end{tabularx}\par\vspace{1pt}}
+
+\begin{document}
+
+%% ---------- Header ----------
+\begin{center}
+  {\fontsize{17}{20}\selectfont\bfseries ((( h.name )))}\\[3pt]
+  ((* if h.headline *)){\bfseries ((( h.headline )))}\\[2pt]((* endif *))
+  ((( h.contact_line )))\\[1pt]
+  ((* if h.links *))((( h.links )))((* endif *))
+\end{center}
+\vspace{-6pt}
+
+((* for s in sections *))
+((* if s.kind == 'summary' *))
+\section{((( s.title )))}
+((( s.text )))
+
+((* elif s.kind == 'skills' *))
+\section{((( s.title )))}
+((* for row in s.rows *))\textbf{((( row.label ))):} ((( row.value )))\par\vspace{1pt}
+((* endfor *))
+
+((* elif s.kind == 'entries' *))
+\section{((( s.title )))}
+((* for e in s.entries *))
+\entry{\textbf{((( e.title )))}((* if e.subtitle *)) \,|\, ((( e.subtitle )))((* endif *))}{((( e.right )))}
+((* if e.bullets *))
+\begin{itemize}
+((* for b in e.bullets *))  \item ((( b )))
+((* endfor *))\end{itemize}
+((* endif *))
+((* if not loop.last *))\vspace{((( layout.entry_gap )))}((* endif *))
+((* endfor *))
+
+((* elif s.kind == 'list' *))
+\section{((( s.title )))}
+\begin{itemize}
+((* for b in s.bullets *))  \item ((( b )))
+((* endfor *))\end{itemize}
+
+((* elif s.kind == 'education' *))
+\section{((( s.title )))}
+((* for e in s.entries *))\entry{\textbf{((( e.title )))}((* if e.subtitle *)) \,|\, ((( e.subtitle )))((* endif *))}{((( e.right )))}
+((* endfor *))
+((* endif *))
+((* endfor *))
+
+\end{document}

@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { getJob, pasteJob, updateJob } from "../api/jobs.js";
 import { FitBadge, LevelBadge, MatchMeter } from "../components/JobBadges.jsx";
 import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
+import TailorCard from "../components/TailorCard.jsx";
+import AtsMeter from "../components/AtsMeter.jsx";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -110,6 +112,8 @@ export default function JobDetail() {
               )}
             </div>
           )}
+          <AtsMeter ats={j.ats} title="ATS score for this job" note="Your profile as it is. Tailoring uses the job's wording to raise it." />
+          {j.analysis_status !== "failed" && <TailorCard job={j} />}
           {required.length > 0 && (
             <SkillList title="Required skills" groups={required} onAsk={(s) => setAsking([s])} />
           )}

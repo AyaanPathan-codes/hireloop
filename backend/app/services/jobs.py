@@ -307,7 +307,12 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
     ctx = user_context(db, user)
     matches, state = _evaluate(db, job, ctx, _analyses(db, user.id, [job.id]).get(job.id), queue=True)
     skills = sorted(job.skills, key=lambda js: (js.importance != "required", js.skill.name.lower()))
-    return JobDetail(
+    from app.services.tailoring import profile_ats, recommended_pages  # tailoring imports this module
+    prof = get_profile(db, user)
+    ats_now = profile_ats(prof, job) if job.analysis_status == "ready" else None
+    rec_pages, pages_reason = recommended_pages(job, prof.years_experience)
+    return JobDetail(ats=ats_now, recommended_pages=rec_pages, pages_reason=pages_reason,
+                     
         **_summary_fields(job, ctx, matches, state), description=job.description, source_url=job.source_url,
         editable=job.created_by == user.id, closed=job.closed_at is not None,
         skills=[JobSkillOut(name=js.skill.name, importance=js.importance, alt_group=js.alt_group,
@@ -315,6 +320,14 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
                             status=matches[js.skill_id].status, evidence=matches[js.skill_id].evidence)
                 for js in skills],
     )
+
+
+def match_score(db: Session, user: User, job: Job) -> int | None:
+    """The job's match % for this user right now (rules + cached AI; never starts the AI)."""
+    ctx = user_context(db, user)
+    matches, state = _evaluate(db, job, ctx, _analyses(db, user.id, [job.id]).get(job.id), queue=False)
+    f = _fit(job, ctx, matches, state)
+    return f.score if f else None
 
 
 def search(db: Session, user: User, q: str | None, location: str | None, level: str | None,

@@ -10,7 +10,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800">
       <nav className="border-b border-slate-200">
-        <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-3">
           <NavLink to="/" className="text-lg font-semibold text-slate-900">
             Hireloop
           </NavLink>
@@ -22,6 +22,12 @@ export default function Layout() {
           </NavLink>
           <NavLink to="/jobs" className={linkClass}>
             Jobs
+          </NavLink>
+          <NavLink to="/resumes" className={linkClass}>
+            My resumes
+          </NavLink>
+          <NavLink to="/ats" className={linkClass}>
+            ATS check
           </NavLink>
           <NavLink to="/resume" className={linkClass}>
             Import resume

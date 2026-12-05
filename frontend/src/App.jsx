@@ -8,6 +8,9 @@ import ResumeUpload from "./pages/ResumeUpload.jsx";
 import Jobs from "./pages/Jobs.jsx";
 import JobNew from "./pages/JobNew.jsx";
 import JobDetail from "./pages/JobDetail.jsx";
+import Tailor from "./pages/Tailor.jsx";
+import Resumes from "./pages/Resumes.jsx";
+import AtsCheck from "./pages/AtsCheck.jsx";
 
 export default function App() {
   return (
@@ -26,6 +29,9 @@ export default function App() {
         <Route path="/jobs" element={<Jobs />} />
         <Route path="/jobs/new" element={<JobNew />} />
         <Route path="/jobs/:id" element={<JobDetail />} />
+        <Route path="/tailor/:id" element={<Tailor />} />
+        <Route path="/resumes" element={<Resumes />} />
+        <Route path="/ats" element={<AtsCheck />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

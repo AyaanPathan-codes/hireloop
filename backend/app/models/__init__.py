@@ -6,4 +6,5 @@ from app.models.background_job import BackgroundJob  # noqa: F401
 from app.models.job import Job, JobAnalysis, JobSkill  # noqa: F401
 from app.models.resume import Resume  # noqa: F401
 from app.models.skill import Skill, UserSkill  # noqa: F401
+from app.models.tailored_resume import TailoredResume  # noqa: F401
 from app.models.user import User  # noqa: F401

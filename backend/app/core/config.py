@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "resumes"
     local_storage_dir: str = ".storage"
+    # Local-storage download links are signed with this; any long random string (dev default is fine locally).
+    file_link_secret: str = "dev-only-file-link-secret-change-me"
+
+    # Tailoring (build step 6): free plan limit, enforced on the server only (core rule 6).
+    free_tailors_per_month: int = 3
+    # Folder with pdflatex, if it isn't on the PATH of the process (e.g. MiKTeX installed after the terminal opened).
+    latex_bin_dir: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

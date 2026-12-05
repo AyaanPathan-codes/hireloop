@@ -228,7 +228,7 @@ All LLM calls go through `services/llm.py`. It takes a prompt name, a version, a
 1. **Resume parsing** (`parse_resume` task): extract text (pdfplumber for PDF, python-docx for DOCX), then the LLM returns the profile JSON. Store it in `resumes.parsed_json`. The user reviews it before it's applied to the profile.
 2. **Job skill extraction** (once per job, cached): skills with `required` / `nice_to_have`, plus the experience range.
 3. **Job analysis** (per user and job, cached in `job_analyses`): skill matching uses normalized names first, then pgvector similarity above a threshold, then the LLM only for leftovers.
-4. **Tailoring** (`build_resume` task): the LLM receives the profile, the job, and confirmed skills. It returns: which bullets to keep, a priority score for each bullet against this job, and rewritten bullets that keep the same facts. The engine then fits the result to 1 or 2 pages.
+4. **Tailoring** (`build_resume` task): the LLM receives the profile, the job, and confirmed skills. It returns: which bullets to keep, a priority score for each bullet against this job, and rewritten bullets that keep the same facts. The engine then fits the result to 1 or 2 pages. Code checks every rewrite (`services/tailoring.py`, core rule 2): a rewrite that adds a number or a job skill the user doesn't have is dropped and the original bullet is used. If the AI is unavailable, the resume is built from the profile as it is. Free quota: `FREE_TAILORS_PER_MONTH` (3); failed builds don't count. Download links: Supabase signed URLs in production, HMAC-signed `/files/{token}` links locally, both 10 minutes.
 5. **Referral message**: short, personal, under 80 words, no invented facts.
 
 Prompts live in `backend/app/services/prompts/` as versioned files. Changing a prompt means bumping its version.
@@ -337,6 +337,8 @@ Rule for all code until the US launch: do not hard-code `INR`, `IN` or `Rs`. Rea
 - Don't add a new library without saying why in the commit message.
 - Ask before changing a decision in section 2.
 - Use the `resume_engine/` code as-is in `backend/app/services/resume_engine/`. Change it only for a bug, and add a test.
+- Resume engine changes so far (bugs, with tests in `tests/test_tailoring.py`): `compile_pdf` drops PATH entries that aren't folders (MiKTeX on Windows refuses to start otherwise) and reports a missing LaTeX log as `CompileError`.
+- Local LaTeX: MiKTeX (`winget install MiKTeX.MiKTeX`, auto-install of packages on: `initexmf --set-config-value [MPM]AutoInstall=1`). Start the backend from a terminal opened after the install so `pdflatex` is on PATH.
 
 ## 15. Open items to confirm later
 

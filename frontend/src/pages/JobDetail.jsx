@@ -6,6 +6,7 @@ import { FitBadge, LevelBadge, MatchMeter } from "../components/JobBadges.jsx";
 import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
 import TailorCard from "../components/TailorCard.jsx";
 import AtsMeter from "../components/AtsMeter.jsx";
+import TrackCard from "../components/TrackCard.jsx";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -112,6 +113,7 @@ export default function JobDetail() {
               )}
             </div>
           )}
+          <TrackCard job={j} />
           <AtsMeter ats={j.ats} title="ATS score for this job" note="Your profile as it is. Tailoring uses the job's wording to raise it." />
           {j.analysis_status !== "failed" && <TailorCard job={j} />}
           {required.length > 0 && (

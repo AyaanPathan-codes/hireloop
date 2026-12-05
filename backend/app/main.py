@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import AppError, app_error_handler, validation_error_handler
-from app.routers import ats, auth, files, health, jobs, profile, resumes, skills, tailor
+from app.routers import applications, ats, auth, files, health, jobs, profile, resumes, skills, tailor
 
 settings = get_settings()
 
@@ -50,6 +50,7 @@ app.include_router(skills.router, prefix=API_PREFIX)
 app.include_router(tailor.router, prefix=API_PREFIX)
 app.include_router(files.router, prefix=API_PREFIX)
 app.include_router(ats.router, prefix=API_PREFIX)
+app.include_router(applications.router, prefix=API_PREFIX)
 
 
 @app.get("/", include_in_schema=False)

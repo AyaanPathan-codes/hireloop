@@ -10,6 +10,7 @@ import JobNew from "./pages/JobNew.jsx";
 import JobDetail from "./pages/JobDetail.jsx";
 import Tailor from "./pages/Tailor.jsx";
 import Resumes from "./pages/Resumes.jsx";
+import Tracker from "./pages/Tracker.jsx";
 import AtsCheck from "./pages/AtsCheck.jsx";
 import AtsResume from "./pages/AtsResume.jsx";
 
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/jobs/:id" element={<JobDetail />} />
         <Route path="/tailor/:id" element={<Tailor />} />
         <Route path="/resumes" element={<Resumes />} />
+        <Route path="/tracker" element={<Tracker />} />
         <Route path="/ats" element={<AtsCheck />} />
         <Route path="/ats-resume" element={<AtsResume />} />
       </Route>

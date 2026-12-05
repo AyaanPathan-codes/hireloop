@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { deleteTailor, downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
+import { addApplication, markApplied } from "../api/applications.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
 export default function Tailor() {
@@ -41,6 +42,13 @@ export default function Tailor() {
     },
   });
   const [sureDelete, setSureDelete] = useState(false);
+  const appliedWith = useMutation({  // track the job as applied, with this resume attached
+    mutationFn: async () => {
+      const a = await addApplication({ job_id: d.job_id });
+      return markApplied(a.id, id);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["applications"] }),
+  });
   const remove = useMutation({
     mutationFn: () => deleteTailor(id),
     onSuccess: () => {
@@ -106,6 +114,18 @@ export default function Tailor() {
                 Download LaTeX (.tex)
               </button>
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
+              {d.job_id && (appliedWith.isSuccess ? (
+                <p className="mt-3 rounded-md bg-emerald-50 p-2 text-xs text-emerald-800">
+                  Added to your tracker as applied. We'll remind you to follow up in 7 days.{" "}
+                  <Link to="/tracker" className="font-medium underline">Open tracker</Link>
+                </p>
+              ) : (
+                <button type="button" onClick={() => appliedWith.mutate()} disabled={appliedWith.isPending}
+                  className="mt-3 w-full rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                  {appliedWith.isPending ? "Saving..." : "I applied with this resume"}
+                </button>
+              ))}
+              {appliedWith.isError && <p className="mt-1 text-xs text-red-600">{appliedWith.error.message}</p>}
               <button type="button" disabled={remove.isPending}
                 onClick={() => { if (sureDelete) remove.mutate(); else { setSureDelete(true); setTimeout(() => setSureDelete(false), 4000); } }}
                 className={`mt-3 w-full rounded-md px-4 py-1.5 text-xs font-medium ${sureDelete ? "bg-red-600 text-white hover:bg-red-700" : "text-slate-400 hover:bg-red-50 hover:text-red-600"}`}>

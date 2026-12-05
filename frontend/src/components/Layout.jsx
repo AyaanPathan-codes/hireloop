@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet } from "react-router-dom";
+import { listApplications } from "../api/applications.js";
 import { signOut } from "../auth/AuthProvider.jsx";
 
 const linkClass = ({ isActive }) =>
@@ -7,6 +9,8 @@ const linkClass = ({ isActive }) =>
   }`;
 
 export default function Layout() {
+  const apps = useQuery({ queryKey: ["applications"], queryFn: () => listApplications(), staleTime: 60_000 });
+  const due = apps.data?.filter((a) => a.follow_up_due).length ?? 0;
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800">
       <nav className="border-b border-slate-200">
@@ -22,6 +26,14 @@ export default function Layout() {
           </NavLink>
           <NavLink to="/jobs" className={linkClass}>
             Jobs
+          </NavLink>
+          <NavLink to="/tracker" className={linkClass}>
+            Tracker
+            {due > 0 && (
+              <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`${due} follow-up${due > 1 ? "s" : ""} due`}>
+                {due}
+              </span>
+            )}
           </NavLink>
           <NavLink to="/ats-resume" className={linkClass}>
             ATS resume

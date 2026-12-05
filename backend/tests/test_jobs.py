@@ -97,7 +97,7 @@ def test_extraction_failure_and_retry_on_repaste(client, auth, db_session, monke
 
 @pytest.mark.parametrize("years,job_min,have,total,label", [
     (0, 0, 3, 3, fit.GOOD), (0, None, 2, 3, fit.GOOD), (0, 1, 2, 3, fit.STRETCH),
-    (0, 2, 1, 3, fit.STRETCH), (0, 3, 3, 3, fit.NOT_YET), (1, 0, 0, 4, fit.NOT_YET), (None, 0, 0, 0, fit.GOOD),
+    (0, 2, 1, 3, fit.STRETCH), (0, 3, 3, 3, fit.NOT_YET), (1, 0, 0, 4, fit.NOT_YET), (None, 0, 0, 0, fit.UNKNOWN),
 ])
 def test_fit_rules(years, job_min, have, total, label):
     required = [[(f"S{i}", "have" if i < have else "gap")] for i in range(total)]
@@ -199,4 +199,5 @@ def test_edit_title_company_city(client, auth, make_token, fake_llm):
 def test_post_with_no_skills_or_years_gets_no_fit_label():
     f = fit.compute(0, None, [])
     assert f.label == fit.UNKNOWN and f.reasons
-    assert fit.compute(0, 0, []).label == fit.GOOD  # "0 years" is information: fresher job
+    assert fit.compute(0, 0, []).label == fit.UNKNOWN  # years alone don't make a good fit
+    assert fit.compute(0, 5, []).label == fit.NOT_YET

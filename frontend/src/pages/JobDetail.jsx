@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { getJob, updateJob } from "../api/jobs.js";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { getJob, pasteJob, updateJob } from "../api/jobs.js";
 import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
 import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
 
@@ -66,6 +66,7 @@ export default function JobDetail() {
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_18rem]">
         <section className="order-2 md:order-1">
           <h2 className="mb-2 font-medium text-slate-900">Job description</h2>
+          {j.source === "adzuna" && <PreviewNotice job={j} />}
           <div className="whitespace-pre-wrap rounded-xl border border-slate-200 p-4 text-sm leading-relaxed text-slate-700">
             {j.description}
           </div>
@@ -147,6 +148,60 @@ function BasicsForm({ job, onDone }) {
         <button type="button" onClick={onDone} className="text-sm text-slate-600 hover:text-slate-900">Cancel</button>
       </div>
     </form>
+  );
+}
+
+// Adzuna's API shares only the first lines of a post: matching needs the full text, pasted by the user.
+function PreviewNotice({ job }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const navigate = useNavigate();
+  const save = useMutation({
+    mutationFn: () => pasteJob({ description: text, title: job.title, company: job.company, location: job.location }),
+    onSuccess: (created) => navigate(`/jobs/${created.id}`),
+  });
+  return (
+    <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <p>
+        <span className="font-medium">This is only a preview.</span> Adzuna shares just the first few lines of the
+        post, so we can't see most of the skills it asks for.
+      </p>
+      {!open ? (
+        <div className="mt-2 flex flex-wrap gap-3">
+          {job.source_url && (
+            <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-amber-800 underline">
+              1. Open the full post ↗
+            </a>
+          )}
+          <button onClick={() => setOpen(true)} className="font-medium text-amber-800 underline">
+            2. Paste it here for a full match
+          </button>
+        </div>
+      ) : (
+        <form className="mt-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <textarea
+            autoFocus
+            rows={8}
+            maxLength={20000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Paste the whole job description from the original post"
+            className="w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+          />
+          {save.isError && <p className="mt-1 text-red-600">{save.error.message}</p>}
+          <div className="mt-2 flex items-center gap-3">
+            <button
+              disabled={text.trim().length < 50 || save.isPending}
+              className="rounded-md bg-indigo-600 px-4 py-1.5 font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {save.isPending ? "Saving..." : "Use full post"}
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className="text-slate-600 hover:text-slate-900">Cancel</button>
+            <span className="text-xs text-amber-700">Saved to your jobs; only you see it.</span>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

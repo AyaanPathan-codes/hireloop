@@ -22,8 +22,9 @@ def compute(user_years: float | None, job_min: float | None, required: list[list
     """`required` is one list per requirement of [(display_name, status)], status have | ask | gap.
     A list with several entries is a set of alternatives ("Java or Go"): any one of them meets it.
     A requirement to confirm (`ask`) counts half."""
-    if not required and job_min is None:
-        return Fit(UNKNOWN, ["The post doesn't list required skills or experience, so we can't match it yet."])
+    if not required and (job_min is None or float(job_min) - float(user_years or 0) <= 2):
+        reasons = [f"Asks for {float(job_min):g}+ years; you have {float(user_years or 0):g}."] if job_min is not None else []
+        return Fit(UNKNOWN, reasons + ["The post doesn't list required skills, so we can't match it yet."])
     years = float(user_years or 0)
     have, missing, ask = [], [], []
     for group in required:

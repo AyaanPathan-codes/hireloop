@@ -1,0 +1,10 @@
+import { api } from "./client.js";
+
+export const startTailor = (jobId, pages) => api("/tailor", { method: "POST", body: { job_id: jobId, pages } });
+export const getTailor = (id) => api(`/tailor/${id}`);
+export const listTailors = (jobId) => api(`/tailor${jobId ? `?job_id=${jobId}` : ""}`);
+export const getQuota = () => api("/tailor/quota");
+export const rebuildTailor = (id, body) => api(`/tailor/${id}/rebuild`, { method: "POST", body });
+// Links work for 10 minutes: fetch one right before opening it.
+export const downloadLink = (id, format, inline = false) =>
+  api(`/tailor/${id}/download?format=${format}${inline ? "&inline=true" : ""}`);

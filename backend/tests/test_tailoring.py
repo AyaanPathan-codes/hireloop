@@ -1,0 +1,243 @@
+"""Tailoring (build step 6): quota (core rule 6), no invented facts (core rule 2), page fit and cuts,
+rebuilds, private downloads with expiring links (core rule 12)."""
+import shutil
+import subprocess
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.models import TailoredResume
+from app.schemas.job import ExtractedJob, SkillMatchResult
+from app.services import job_queue, llm, storage, tailoring
+from app.services.resume_engine import engine
+from app.workers.tasks import HANDLERS
+
+JD = "Backend Developer at Acme, Pune. 0-1 years. Java, Spring Boot, PostgreSQL, Docker, Kubernetes. " * 2
+JOB = {"title": "Backend Developer", "company": "Acme", "skills": [
+    {"name": n, "importance": "required"} for n in ("Java", "Spring Boot", "PostgreSQL", "Docker", "Kubernetes")]}
+PROFILE = {
+    "full_name": "Asha Rao", "phone": "+91 90000 00000", "location": "Pune", "years_experience": 0,
+    "summary": "Backend developer who built 3 Spring Boot services.",
+    "skills": ["Java", "Spring Boot", "PostgreSQL", "Docker"],
+    "education": [{"degree": "B.Tech CSE", "institution": "VU Pune", "score": "CGPA: 8.6/10",
+                   "end_date": "2026-06-01"}],
+    "experiences": [{"role": "SDE Intern", "company": "AB Infotech", "start_date": "2026-01-01",
+                     "end_date": "2026-07-01", "bullets": [
+                         {"text": "Built 15 REST APIs with Spring Boot and PostgreSQL"},
+                         {"text": "Wrote unit tests with JUnit"},
+                         {"text": "Fixed bugs reported by the QA team"}]}],
+    "projects": [{"name": "URL Shortener", "description": "Java, Spring Boot, Redis", "links": [], "bullets": [
+        {"text": "Cut redirect latency from 120 ms to 35 ms with Redis caching"},
+        {"text": "Packaged the service with Docker"},
+        {"text": "Added rate limiting per user"}]}],
+}
+AI = {
+    "summary": "Backend developer who built 3 Spring Boot services, now targeting Java backend roles.",
+    "bullets": [
+        {"id": "e0.0", "priority": 95, "text": "Built **15 REST APIs** with Spring Boot and PostgreSQL"},  # ok
+        {"id": "e0.1", "priority": 40, "text": "Wrote 200 unit tests with JUnit"},  # adds a number: rejected
+        {"id": "e0.2", "priority": 10, "text": "Fixed bugs"},
+        {"id": "p0.0", "priority": 90, "text": "Cut redirect latency from 120 ms to 35 ms with Redis caching"},
+        {"id": "p0.1", "priority": 80, "text": "Packaged and deployed the service with Docker and Kubernetes"},  # rejected
+        {"id": "p0.2", "priority": 20, "text": "Added per-user rate limiting"},
+    ],
+    "skill_groups": [{"label": "Languages", "items": ["Java", "Kubernetes"]},  # Kubernetes isn't theirs: dropped
+                     {"label": "Frameworks", "items": ["Spring Boot"]}],
+}
+
+
+@pytest.fixture
+def fake(monkeypatch, tmp_path):
+    """Fake AI and a fake LaTeX compile: the PDF is the .tex text; pages from a counter we control."""
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "local_storage_dir", str(tmp_path))
+    state = {"ai": AI, "pages": lambda tex: 1, "calls": []}
+
+    def generate(name, schema, text):
+        state["calls"].append(name)
+        if schema is ExtractedJob:
+            return schema.model_validate(JOB)
+        if schema is SkillMatchResult:
+            return schema.model_validate({"results": []})
+        if isinstance(state["ai"], Exception):
+            raise state["ai"]
+        return schema.model_validate(state["ai"])
+    monkeypatch.setattr(llm, "generate", generate)
+    monkeypatch.setattr(engine, "compile_pdf", lambda tex: tex.encode("utf-8"))
+    monkeypatch.setattr(engine, "count_pages", lambda pdf: state["pages"](pdf.decode("utf-8")))
+    monkeypatch.setattr(engine, "_last_page_chars", lambda pdf: 5000)
+    return state
+
+
+def run_all(db_session):
+    while job_queue.run_one(db_session(), HANDLERS):
+        pass
+
+
+def setup_job(client, auth, db_session, profile=PROFILE):
+    client.put("/api/v1/profile", json=profile, headers=auth)
+    jid = client.post("/api/v1/jobs/manual", json={"description": JD}, headers=auth).json()["id"]
+    run_all(db_session)
+    return jid
+
+
+def tailor(client, auth, jid, **extra):
+    return client.post("/api/v1/tailor", json={"job_id": jid, **extra}, headers=auth)
+
+
+def test_safe_rewrite_keeps_facts():
+    foreign = {"kubernete"}
+    assert tailoring.safe_rewrite("Built 15 APIs", "Built **15** REST APIs", foreign) == "Built **15** REST APIs"
+    assert tailoring.safe_rewrite("Built 15 APIs", "Built 20 APIs", foreign) == "Built 15 APIs"  # changed number
+    assert tailoring.safe_rewrite("Used Docker", "Used Docker and Kubernetes", foreign) == "Used Docker"
+    assert tailoring.safe_rewrite("Used Docker", "Used **Docker", foreign) == "Used Docker"  # broken bold
+    assert tailoring.safe_rewrite("Used Docker", "", foreign) == "Used Docker"
+
+
+def test_tailor_builds_with_safe_rewrites(client, auth, db_session, fake):
+    jid = setup_job(client, auth, db_session)
+    r = tailor(client, auth, jid)
+    assert r.status_code == 201 and r.json()["status"] == "building"
+    run_all(db_session)
+
+    t = client.get(f"/api/v1/tailor/{r.json()['id']}", headers=auth).json()
+    assert t["status"] == "ready" and t["tailored"] and t["pages"] == 1 and t["cut"] == []
+    tex = storage.read(db_session().get(TailoredResume, __import__("uuid").UUID(t["id"])).tex_path).decode()
+    assert r"\textbf{15 REST APIs}" in tex  # good rewrite used
+    assert "200 unit tests" not in tex and "Wrote unit tests with JUnit" in tex  # invented number rejected
+    assert "Kubernetes" not in tex  # job skill the user doesn't have: never on the resume
+    assert "now targeting Java backend roles" in tex
+    assert tex.index("Education") < tex.index("Experience")  # fresher: education first (India default)
+
+    link = client.get(f"/api/v1/tailor/{t['id']}/download", params={"format": "tex"}, headers=auth).json()["url"]
+    path = link.split("/api/v1", 1)[1]
+    got = client.get("/api/v1" + path)
+    assert got.status_code == 200 and "attachment" in got.headers["content-disposition"]
+    assert got.headers["content-disposition"].endswith('Asha_Rao_Acme_Resume.tex"')
+
+
+def test_free_quota_is_three_a_month(client, auth, db_session, fake):
+    jid = setup_job(client, auth, db_session)
+    for _ in range(3):
+        assert tailor(client, auth, jid).status_code == 201
+    r = tailor(client, auth, jid)
+    assert r.status_code == 402 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
+    assert client.get("/api/v1/tailor/quota", headers=auth).json() == {"used": 3, "limit": 3, "left": 0}
+
+    # failed builds give the use back; last month's don't count
+    s = db_session()
+    rows = s.query(TailoredResume).all()
+    rows[0].status = "failed"
+    rows[1].created_at = datetime.now(timezone.utc) - timedelta(days=40)
+    s.commit()
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["left"] == 2
+
+
+def test_incomplete_profile_blocks_without_using_quota(client, auth, db_session, fake):
+    jid = setup_job(client, auth, db_session, {**PROFILE, "phone": None})
+    r = tailor(client, auth, jid)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "PROFILE_INCOMPLETE"
+    assert any(m["field"] == "header.phone" for m in r.json()["error"]["details"]["missing"])
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == 0
+
+
+def test_resumes_are_private(client, auth, make_token, db_session, fake):
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    other = {"Authorization": f"Bearer {make_token(sub='99999999-2222-3333-4444-555555555555')}"}
+    assert client.get(f"/api/v1/tailor/{tid}", headers=other).status_code == 404
+    assert client.get(f"/api/v1/tailor/{tid}/download", headers=other).status_code == 404
+    assert client.post(f"/api/v1/tailor/{tid}/rebuild", json={}, headers=other).status_code == 404
+    assert client.get("/api/v1/tailor", headers=other).json() == []
+    assert tailor(client, other, jid).status_code == 404  # someone else's pasted job
+
+
+def test_bad_or_expired_links(client, auth, db_session, fake, monkeypatch):
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    url = client.get(f"/api/v1/tailor/{tid}/download", headers=auth).json()["url"]
+    token = url.rsplit("/", 1)[1]
+    assert client.get(f"/api/v1/files/{token[:-2]}xx").status_code == 404  # forged
+    monkeypatch.setattr(storage.time, "time", lambda: datetime.now().timestamp() + storage.LINK_SECONDS + 5)
+    assert client.get(f"/api/v1/files/{token}").status_code == 404  # expired
+
+
+def test_cuts_lowest_priority_and_put_back(client, auth, db_session, fake):
+    # "too long" while the resume still has the 'Fixed bugs' bullet (AI priority 10)
+    fake["pages"] = lambda tex: 2 if "Fixed bugs" in tex else 1
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert [(c["entry"], c["original"]) for c in t["cut"]] == [("SDE Intern", "Fixed bugs reported by the QA team")]
+
+    # put it back as a 2-page resume: free within 24 hours, the bullet is pinned and something else goes
+    fake["pages"] = lambda tex: 1
+    r = client.post(f"/api/v1/tailor/{tid}/rebuild",
+                    json={"pages": 2, "restore": ["Fixed bugs reported by the QA team", "not a cut bullet"]},
+                    headers=auth)
+    assert r.status_code == 200 and r.json()["id"] == tid and r.json()["pinned"] == ["Fixed bugs reported by the QA team"]
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["status"] == "ready" and t["cut"] == [] and t["pages_requested"] == 2
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == 1
+
+
+def test_rebuild_after_24_hours_starts_a_new_one(client, auth, db_session, fake):
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    s = db_session()
+    s.query(TailoredResume).one().created_at = datetime.now(timezone.utc) - timedelta(hours=25)
+    s.commit()
+    r = client.post(f"/api/v1/tailor/{tid}/rebuild", json={}, headers=auth)
+    assert r.json()["id"] != tid
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == 2
+
+
+def test_ai_down_builds_from_profile_as_is(client, auth, db_session, fake):
+    fake["ai"] = llm.LLMError("bad output")  # not retryable
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["status"] == "ready" and t["tailored"] is False and t["rewritten"] == 0
+
+
+def test_latex_failure_is_reported_and_refunded(client, auth, db_session, fake, monkeypatch):
+    def broken(tex):
+        raise engine.CompileError("! Undefined control sequence.")
+    monkeypatch.setattr(engine, "compile_pdf", broken)
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["status"] == "failed" and "couldn't build" in t["error"]
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == 0
+
+
+def test_job_must_be_read_first(client, auth, db_session, fake):
+    client.put("/api/v1/profile", json=PROFILE, headers=auth)
+    jid = client.post("/api/v1/jobs/manual", json={"description": JD}, headers=auth).json()["id"]
+    r = tailor(client, auth, jid)  # extract_job not run yet
+    assert r.status_code == 409 and r.json()["error"]["code"] == "JOB_NOT_READY"
+
+
+def test_engine_reports_latex_that_never_started(monkeypatch):
+    """Engine bug fix: no log file (LaTeX didn't start) used to crash with FileNotFoundError."""
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, b"", b"cannot start"))
+    with pytest.raises(engine.CompileError, match="cannot start"):
+        engine.compile_pdf(r"\documentclass{article}\begin{document}x\end{document}")
+
+
+@pytest.mark.skipif(not shutil.which("pdflatex"), reason="pdflatex not installed")
+def test_real_latex_escapes_user_text():
+    """Core rule 11: special characters in user text compile as text, not LaTeX commands."""
+    from app.schemas.profile import ProfileOut
+    p = ProfileOut.model_validate({**PROFILE, "email": "a@b.com", "summary": r"100% sure \input{/etc/passwd} & $5 #1_x"})
+    prof, _ = tailoring.engine_profile(p, None, set(), p.skills, set())
+    r = engine.build_resume(prof, 1)
+    assert r.pages == 1 and r.pdf.startswith(b"%PDF")
+    assert r"\textbackslash{}input" in r.tex and r"100\% sure" in r.tex

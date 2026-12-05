@@ -1,0 +1,208 @@
+{
+  "header": {
+    "name": "Sample Student",
+    "headline": "Software Engineer | Java Developer",
+    "location": "Pune, India",
+    "phone": "+91-90000-00000",
+    "email": "student@example.com",
+    "links": [
+      {
+        "label": "LinkedIn",
+        "url": "https://www.linkedin.com/in/sample-student/"
+      },
+      {
+        "label": "GitHub",
+        "url": "https://github.com/sample-student"
+      },
+      {
+        "label": "LeetCode",
+        "url": "https://leetcode.com/u/sample-student/"
+      }
+    ]
+  },
+  "summary": "Java Backend Developer with 6 months of internship experience building and deploying backend applications using Java, Spring Boot, Spring Security, Hibernate, REST APIs, and PostgreSQL. Built 15+ REST APIs with JWT authentication, Razorpay payment integration, and Redis caching that cut redirect latency from 120 ms to 35 ms. Hands-on with Docker, AWS (EC2, ECR), and GitHub Actions CI/CD, cutting release time from 15 to 7 minutes. Strong in OOP, SOLID principles, JUnit testing, and problem solving (200+ LeetCode problems).",
+  "skills": [
+    {
+      "label": "Languages",
+      "items": [
+        "Java",
+        "Python",
+        "SQL"
+      ]
+    },
+    {
+      "label": "Frameworks & Technologies",
+      "items": [
+        "Spring Boot",
+        "Spring Security",
+        "Spring Data JPA",
+        "Hibernate",
+        "REST APIs",
+        "Swagger",
+        "Razorpay API",
+        "Webhooks",
+        "Flask"
+      ]
+    },
+    {
+      "label": "Architecture & Security",
+      "items": [
+        "Layered Architecture",
+        "JWT Authentication",
+        "Role-Based Access Control",
+        "API Rate Limiting (Bucket4j)",
+        "OOP",
+        "SOLID Principles"
+      ]
+    },
+    {
+      "label": "Database & Caching",
+      "items": [
+        "PostgreSQL",
+        "Redis",
+        "Indexing"
+      ]
+    },
+    {
+      "label": "Cloud & DevOps",
+      "items": [
+        "Docker",
+        "AWS (EC2, ECR)",
+        "GitHub Actions",
+        "CI/CD Pipelines"
+      ]
+    },
+    {
+      "label": "Tools & Practices",
+      "items": [
+        "Git",
+        "GitHub",
+        "Maven",
+        "JUnit",
+        "Unit Testing",
+        "Agile Methodology"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "role": "Software Engineer Intern",
+      "company": "AB Infotech Solutions",
+      "start": "Jan 2026",
+      "end": "Jul 2026",
+      "bullets": [
+        {
+          "text": "Designed and developed 15+ RESTful backend APIs in an Agile team using Java, Spring Boot, Spring Data JPA, Hibernate, and PostgreSQL, following layered architecture, OOP, and SOLID principles.",
+          "priority": 90
+        },
+        {
+          "text": "Implemented Redis caching and per-user API rate limiting with Bucket4j (10 requests/sec), improving average API response time to 30 ms and increasing reliability under concurrent load.",
+          "priority": 85
+        },
+        {
+          "text": "Wrote JUnit unit tests for the Spring Boot REST APIs and ran them automatically in the GitHub Actions pipeline to catch regressions before deployment.",
+          "priority": 60
+        },
+        {
+          "text": "Built Docker images and deployed services on AWS EC2, storing container images in Amazon ECR.",
+          "priority": 70
+        },
+        {
+          "text": "Configured GitHub Actions CI/CD pipelines to automate Maven builds, testing, and deployment, cutting release time from 15 minutes to 7 minutes (over 50% faster).",
+          "priority": 75
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "URL Shortener",
+      "tech": [
+        "Java",
+        "Spring Boot",
+        "Spring Security",
+        "JWT",
+        "PostgreSQL",
+        "Redis",
+        "Docker"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/AyaanPathan-codes/UrlShortner"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "Engineered a URL shortening platform with 10+ REST endpoints documented in Swagger, using Spring Boot, Spring Security, JWT, PostgreSQL, and Redis, with role-based access control.",
+          "priority": 85
+        },
+        {
+          "text": "Reduced URL redirection latency from 120 ms to 35 ms using Redis caching, lowering repeated database reads by nearly 75% for frequently accessed URLs.",
+          "priority": 90
+        },
+        {
+          "text": "Added PostgreSQL indexing on the short-code lookup column to keep redirect queries fast on cache misses as the URL table grows.",
+          "priority": 55
+        },
+        {
+          "text": "Implemented a complete Razorpay payment workflow with webhook verification to automatically upgrade users to Premium after successful payment confirmation.",
+          "priority": 80
+        }
+      ]
+    },
+    {
+      "name": "Insider Threat Detection System",
+      "tech": [
+        "Python",
+        "Flask",
+        "PostgreSQL",
+        "Redis",
+        "Socket.IO"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/AyaanPathan-codes/Insider_Threat_Detection"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "Built a secure backend using Flask, PostgreSQL, and REST APIs to ingest and process employee activity logs across authentication, system monitoring, and threat analysis modules.",
+          "priority": 75
+        },
+        {
+          "text": "Integrated a pre-trained Isolation Forest model for real-time anomaly detection on CPU, memory, network, and USB activity logs, achieving approximately 92% detection accuracy.",
+          "priority": 85
+        },
+        {
+          "text": "Implemented Flask-Limiter API rate limiting and Redis caching for frequently accessed monitoring data, reducing redundant database queries and protecting endpoints from abusive traffic.",
+          "priority": 50
+        },
+        {
+          "text": "Enabled real-time threat notifications using Socket.IO, reducing alert delivery latency by nearly 40% for security dashboard monitoring.",
+          "priority": 65
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "B.Tech in Computer Science & Technology",
+      "institution": "Vishwakarma University, Pune",
+      "score": "CGPA: 8.6/10",
+      "end": "June 2026"
+    },
+    {
+      "degree": "Diploma in Computer Engineering",
+      "institution": "AISSMS Polytechnic, Pune",
+      "score": "Final Score: 79.6%",
+      "end": "2023"
+    }
+  ],
+  "achievements": [
+    "Solved 200+ problems on LeetCode.",
+    "HackerRank SQL (Intermediate) – SQL querying, joins, aggregations, subqueries, and window functions.",
+    "Java Programming Masterclass – Abdul Bari (Udemy)"
+  ]
+}

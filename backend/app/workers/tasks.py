@@ -1,7 +1,7 @@
 """Job type -> handler(payload, db). Each returns a JSON-able result stored on the job."""
 from sqlalchemy.orm import Session
 
-from app.services import job_fetcher, jobs, resumes
+from app.services import job_fetcher, jobs, resumes, tailoring
 from app.services.link_check import check_links
 
 
@@ -17,4 +17,5 @@ HANDLERS = {
     "fetch_jobs": job_fetcher.fetch_all_task,
     "fetch_board": job_fetcher.fetch_board_task,
     "fetch_adzuna": job_fetcher.fetch_adzuna_task,
+    "build_resume": tailoring.build_task,
 }

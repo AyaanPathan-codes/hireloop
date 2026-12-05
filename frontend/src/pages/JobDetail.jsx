@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { getJob, pasteJob, updateJob } from "../api/jobs.js";
 import { FitBadge, LevelBadge, MatchMeter } from "../components/JobBadges.jsx";
 import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
+import TailorCard from "../components/TailorCard.jsx";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -110,6 +111,7 @@ export default function JobDetail() {
               )}
             </div>
           )}
+          {j.analysis_status !== "failed" && <TailorCard job={j} />}
           {required.length > 0 && (
             <SkillList title="Required skills" groups={required} onAsk={(s) => setAsking([s])} />
           )}

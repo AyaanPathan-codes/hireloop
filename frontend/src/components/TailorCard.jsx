@@ -89,7 +89,7 @@ export default function TailorCard({ job }) {
       <button
         onClick={() => start.mutate()}
         disabled={!ready || start.isPending || left === 0 || (source === "new" && !file)}
-        className="mt-4 w-full rounded-lg bg-gradient-to-r from-blue-600 to-indigo-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-blue-600/20 transition hover:from-blue-700 hover:to-indigo-600 disabled:opacity-50"
+        className="mt-4 w-full rounded-lg bg-gradient-to-r from-fuchsia-500 to-indigo-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-fuchsia-500/20 transition hover:from-fuchsia-600 hover:to-indigo-600 disabled:opacity-50"
       >
         {start.isPending ? "Starting..." : "Tailor my resume"}
       </button>

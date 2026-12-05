@@ -63,7 +63,7 @@ function explain(err, mode) {
 function Showcase() {
   return (
     <div className="relative hidden h-full overflow-hidden rounded-[2rem] bg-[#0b0b10] p-10 text-white lg:flex lg:flex-col">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-blue-700/30 blur-[90px]" />
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-fuchsia-600/30 blur-[90px]" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-indigo-600/30 blur-[90px]" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: "linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)", backgroundSize: "48px 48px",
@@ -77,7 +77,7 @@ function Showcase() {
             <svg viewBox="0 0 64 64" className="h-14 w-14 -rotate-90">
               <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="6" />
               <circle cx="32" cy="32" r="26" fill="none" stroke="url(#g)" strokeWidth="6" strokeLinecap="round" strokeDasharray="163" strokeDashoffset="26" />
-              <defs><linearGradient id="g"><stop offset="0" stopColor="#0b5bd3" /><stop offset="1" stopColor="#38bdf8" /></linearGradient></defs>
+              <defs><linearGradient id="g"><stop offset="0" stopColor="#d946ef" /><stop offset="1" stopColor="#6366f1" /></linearGradient></defs>
             </svg>
             <div>
               <p className="text-2xl font-semibold tabular-nums">84</p>
@@ -104,7 +104,7 @@ function Showcase() {
       <div className="relative mt-8">
         <h2 className="text-3xl font-semibold leading-tight tracking-tight">
           A resume in every job's<br />
-          <span className="bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">own words.</span>
+          <span className="bg-gradient-to-r from-fuchsia-400 to-indigo-400 bg-clip-text text-transparent">own words.</span>
         </h2>
         <p className="mt-3 max-w-md text-sm leading-relaxed text-white/60">
           Paste a job, get an ATS-friendly resume tailored to it, see exactly what to fix, and track every
@@ -211,7 +211,7 @@ export default function LoginPage() {
               <button onClick={() => { setSentTo(""); setError(""); }} className="mb-6 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900">
                 <ArrowLeft size={14} /> Use a different email
               </button>
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-500/15 text-blue-600 dark:text-blue-300">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500/15 to-indigo-500/15 text-violet-600 dark:text-violet-300">
                 <Mail size={20} />
               </span>
               <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Check your email</h1>

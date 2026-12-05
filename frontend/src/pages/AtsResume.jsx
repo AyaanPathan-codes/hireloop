@@ -62,7 +62,7 @@ export default function AtsResume() {
         </span>
       )}>
       <div className="pt-2 text-center">
-        <h2 className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 bg-clip-text text-2xl font-semibold tracking-tight text-transparent">
+        <h2 className="bg-gradient-to-r from-fuchsia-500 via-violet-500 to-indigo-500 bg-clip-text text-2xl font-semibold tracking-tight text-transparent">
           {target === "job" ? "Which job is it for?" : "A resume ready for any job"}
         </h2>
         <p className="mt-1 text-[13px] text-slate-500">
@@ -146,7 +146,7 @@ export default function AtsResume() {
         {HOW.map(([Icon, t, d], i) => (
           <div key={t} className="relative animate-fade-up rounded-xl border border-slate-200 p-3.5" style={{ animationDelay: `${100 + i * 60}ms` }}>
             <span className="absolute right-3 top-3 text-xs font-semibold tabular-nums text-slate-300">0{i + 1}</span>
-            <Icon size={16} className="text-blue-500" />
+            <Icon size={16} className="text-violet-500" />
             <p className="mt-2 text-[13px] font-medium text-slate-800">{t}</p>
             <p className="mt-0.5 text-xs text-slate-500">{d}</p>
           </div>

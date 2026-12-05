@@ -172,7 +172,7 @@ export function AtsReport({ ats, withJob, jobTitle }) {
     <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
       <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
         <div className="relative animate-fade-up overflow-hidden rounded-2xl border border-slate-200 bg-surface p-5 text-center">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-blue-500/15 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-violet-500/15 blur-3xl" />
           <div className="relative flex justify-center"><AtsRing score={ats.score} size={128} label="of 100" /></div>
           <p className={`relative mt-3 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[color].soft}`}>{label}</p>
           <p className="relative mt-2 text-sm font-medium text-slate-900">

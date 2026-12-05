@@ -93,7 +93,7 @@ export default function Privacy() {
     <div className="min-h-screen bg-surface font-sans text-slate-800">
       <PublicNav />
       <main className="mx-auto max-w-3xl animate-fade-up px-6 py-14">
-        <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Legal</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-violet-600">Legal</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Privacy policy</h1>
         <p className="mt-2 text-sm text-slate-500">Last updated {UPDATED}</p>
 
@@ -101,12 +101,12 @@ export default function Privacy() {
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">On this page</p>
           <ol className="mt-2 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
             {SECTIONS.map(([t], i) => (
-              <li key={t}><a href={`#s${i + 1}`} className="text-slate-600 hover:text-blue-700">{i + 1}. {t}</a></li>
+              <li key={t}><a href={`#s${i + 1}`} className="text-slate-600 hover:text-violet-700">{i + 1}. {t}</a></li>
             ))}
           </ol>
         </nav>
 
-        <div className="mt-10 space-y-10 text-[14px] leading-relaxed text-slate-600 [&_a]:font-medium [&_a]:text-blue-700 [&_a:hover]:underline [&_b]:font-semibold [&_b]:text-slate-800 [&_li]:mt-1.5 [&_p+p]:mt-3 [&_p+ul]:mt-3 [&_ul+p]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
+        <div className="mt-10 space-y-10 text-[14px] leading-relaxed text-slate-600 [&_a]:font-medium [&_a]:text-violet-700 [&_a:hover]:underline [&_b]:font-semibold [&_b]:text-slate-800 [&_li]:mt-1.5 [&_p+p]:mt-3 [&_p+ul]:mt-3 [&_ul+p]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
           {SECTIONS.map(([title, body], i) => (
             <section key={title} id={`s${i + 1}`} className="scroll-mt-20">
               <h2 className="mb-3 text-lg font-semibold tracking-tight text-slate-900">{i + 1}. {title}</h2>
@@ -115,7 +115,7 @@ export default function Privacy() {
           ))}
         </div>
         <p className="mt-12 border-t border-slate-200 pt-6 text-[13px] text-slate-500">
-          Back to <Link to="/" className="font-medium text-blue-700 hover:underline">{BRAND.name}</Link>
+          Back to <Link to="/" className="font-medium text-violet-700 hover:underline">{BRAND.name}</Link>
         </p>
       </main>
       <PublicFooter />

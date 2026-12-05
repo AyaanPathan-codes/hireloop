@@ -46,8 +46,8 @@ function ThemeButton() {
 function Preview() {
   return (
     <div className="relative mx-auto mt-14 max-w-4xl animate-fade-up" style={{ animationDelay: "200ms" }}>
-      <div aria-hidden="true" className="absolute -inset-x-10 -top-10 bottom-0 rounded-[3rem] bg-gradient-to-b from-blue-500/15 to-transparent blur-2xl" />
-      <div className="relative rounded-2xl border border-slate-200 bg-surface p-3 shadow-2xl shadow-blue-900/10">
+      <div aria-hidden="true" className="absolute -inset-x-10 -top-10 bottom-0 rounded-[3rem] bg-gradient-to-b from-violet-500/15 to-transparent blur-2xl" />
+      <div className="relative rounded-2xl border border-slate-200 bg-surface p-3 shadow-2xl shadow-violet-900/10">
         <div className="flex items-center gap-1.5 border-b border-slate-100 px-2 pb-2.5">
           {["bg-red-400", "bg-amber-400", "bg-emerald-400"].map((c) => <span key={c} className={`h-2.5 w-2.5 rounded-full ${c}`} />)}
           <span className="ml-3 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">{BRAND.domain}/resume</span>
@@ -94,7 +94,7 @@ function Preview() {
               <p className="mt-1 text-[13px] text-slate-800">Reduced redirect latency from 120 ms to 35 ms with Redis caching</p>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><BellRing size={15} /></span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-700"><BellRing size={15} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium text-slate-800">Software Engineer I · Applied</p>
                 <p className="text-xs text-slate-500">Follow up in 3 days</p>
@@ -154,13 +154,13 @@ export default function Landing() {
           style={{ backgroundImage: "linear-gradient(var(--color-slate-200) 1px, transparent 1px), linear-gradient(90deg, var(--color-slate-200) 1px, transparent 1px)",
             backgroundSize: "56px 56px", maskImage: "radial-gradient(ellipse 70% 60% at 50% 0%, black 20%, transparent 100%)",
             WebkitMaskImage: "radial-gradient(ellipse 70% 60% at 50% 0%, black 20%, transparent 100%)", opacity: 0.6 }} />
-        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-blue-500/15 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-fuchsia-500/15 blur-3xl" />
         <div className="relative mx-auto max-w-3xl text-center">
           <span className="inline-flex animate-fade-up items-center gap-1.5 rounded-full border border-slate-300 bg-surface/70 px-3 py-1 text-xs font-medium text-slate-700 backdrop-blur">
-            <ShieldCheck size={13} className="text-blue-600" /> Honest AI: it never invents experience
+            <ShieldCheck size={13} className="text-violet-600" /> Honest AI: it never invents experience
           </span>
           <h1 className="mt-5 animate-fade-up text-4xl font-semibold tracking-tight text-slate-900 sm:text-6xl" style={{ animationDelay: "60ms" }}>
-            Get a resume <span className="bg-gradient-to-r from-blue-700 to-sky-500 bg-clip-text text-transparent">tailored</span><br className="hidden sm:block" /> to every job.
+            Get a resume <span className="bg-gradient-to-r from-fuchsia-500 via-violet-500 to-indigo-500 bg-clip-text text-transparent">tailored</span><br className="hidden sm:block" /> to every job.
           </h1>
           <p className="mx-auto mt-5 max-w-xl animate-fade-up text-base text-slate-500" style={{ animationDelay: "120ms" }}>
             Paste a job and {BRAND.name} rewrites your resume in its words, checks it like an ATS would, and tracks
@@ -178,12 +178,12 @@ export default function Landing() {
 
       <section id="features" className="scroll-mt-16 border-t border-slate-200 bg-slate-50 px-6 py-20">
         <div className="mx-auto max-w-6xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Features</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-violet-600">Features</p>
           <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight text-slate-900">Everything between “found a job” and “got the interview”.</h2>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(([Icon, title, text]) => (
-              <div key={title} className="group rounded-2xl border border-slate-200 bg-surface p-5 transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition group-hover:scale-110"><Icon size={19} /></span>
+              <div key={title} className="group rounded-2xl border border-slate-200 bg-surface p-5 transition duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-lg hover:shadow-violet-900/5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700 transition group-hover:scale-110"><Icon size={19} /></span>
                 <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">{text}</p>
               </div>
@@ -194,7 +194,7 @@ export default function Landing() {
 
       <section id="how" className="scroll-mt-16 px-6 py-20">
         <div className="mx-auto max-w-6xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">How it works</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-violet-600">How it works</p>
           <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Three steps, a few minutes.</h2>
           <ol className="mt-10 grid gap-4 md:grid-cols-3">
             {STEPS.map(([title, text], i) => (
@@ -210,10 +210,10 @@ export default function Landing() {
 
       <section className="px-6 pb-20">
         <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-[#0b0d14] px-8 py-12 text-white sm:px-12">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-blue-600/35 blur-[80px]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-fuchsia-600/30 blur-[80px]" />
           <div className="relative grid items-center gap-8 md:grid-cols-[1.4fr_1fr]">
             <div>
-              <FileCheck2 size={26} className="text-blue-400" />
+              <FileCheck2 size={26} className="text-violet-400" />
               <h2 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">Better words, never new facts.</h2>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/60">
                 Every rewrite is checked by code: if it adds a number, a claim or a skill that isn't yours,
@@ -223,7 +223,7 @@ export default function Landing() {
             <ul className="space-y-2.5 text-sm text-white/80">
               {["No invented jobs, dates or numbers", "Skills added only with your OK", "Your resume is private to you"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500/25 text-blue-300"><Check size={12} /></span>{t}
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-violet-500/25 text-violet-300"><Check size={12} /></span>{t}
                 </li>
               ))}
             </ul>

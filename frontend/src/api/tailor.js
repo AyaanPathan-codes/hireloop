@@ -1,6 +1,8 @@
 import { api } from "./client.js";
 
-export const startTailor = (jobId, pages) => api("/tailor", { method: "POST", body: { job_id: jobId, pages } });
+export const startTailor = (jobId, pages, source = null) =>
+  api("/tailor", { method: "POST", body: { job_id: jobId, pages, source } });
+export const listSources = () => api("/tailor/sources");
 export const getTailor = (id) => api(`/tailor/${id}`);
 export const listTailors = (jobId) => api(`/tailor${jobId ? `?job_id=${jobId}` : ""}`);
 export const getQuota = () => api("/tailor/quota");

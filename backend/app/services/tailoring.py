@@ -118,29 +118,80 @@ def base_key(name: str) -> str:
     return _VERSION.sub("", k) or k
 
 
+# Trailing words that don't change which skill it is: "JWT Authentication" is "JWT" for an ATS.
+_GENERIC = {"architecture", "authentication", "methodology", "methodologies", "framework", "frameworks",
+            "principles", "concepts", "development", "programming", "language"}
+
+
+def _core(name: str) -> str:
+    words = re.findall(r"[a-z0-9+#.]+", name.lower())
+    while len(words) > 1 and words[-1] in _GENERIC:
+        words.pop()
+    return matching.key(" ".join(words))
+
+
+def _forms(name: str) -> set[str]:
+    """Every matching key a skill name stands for: itself, without version, without generic words,
+    and each side of "JPA/Hibernate"."""
+    out = {matching.key(name), base_key(name), _core(name)}
+    parts = [x for x in re.split(r"\s*/\s*", name) if x.strip()]
+    if len(parts) > 1:
+        for x in parts:
+            out |= {matching.key(x), base_key(x), _core(x)}
+    return {k for k in out if k}
+
+
+def _job_name(members: list[str], job_skills: list[str]) -> str | None:
+    """The job's spelling for one of the user's skills, if the job names the same skill."""
+    keys = {matching.key(m) for m in members}
+    for j in job_skills:  # exact first
+        if matching.key(j) in keys:
+            return j
+    forms = set().union(*(_forms(m) for m in members))
+    for j in job_skills:
+        if _forms(j) & forms:
+            return j
+    return None
+
+
 def display_skills(own: list[str], job_skills: list[str]) -> tuple[list[str], dict[str, str]]:
     """One name per skill for the resume, in the job's own spelling when it names that skill (ATS match):
-    the user's "Java" + "Java 17+" become one entry, "Java 17+" if the job says so, else "Java".
+    the user's "Java" + "Java 17+" become one entry, "Java 17+" if the job says so, else "Java";
+    "Micro Services Architecture" becomes "Microservices" when the job says that.
     Returns (names in order, {key or base key of any spelling: name to show})."""
-    job_by_key = {matching.key(j): j for j in job_skills}
-    job_by_base = {base_key(j): j for j in job_skills}
     groups: dict[str, list[str]] = {}
     for s in own:
         groups.setdefault(base_key(s), []).append(s)
     names, lookup = [], {}
     for b, members in groups.items():
-        exact = next((job_by_key[matching.key(m)] for m in members if matching.key(m) in job_by_key), None)
-        shown = exact or job_by_base.get(b) or min(members, key=lambda m: (bool(_VERSION.search(matching.key(m))), len(m)))
-        names.append(shown)
+        shown = _job_name(members, list(job_skills)) or min(
+            members, key=lambda m: (bool(_VERSION.search(matching.key(m))), len(m)))
+        if shown not in names:
+            names.append(shown)
         for m in members + [shown]:
             lookup[matching.key(m)] = shown
         lookup[b] = shown
     return names, lookup
 
 
+def implied_job_skills(own: list[str], job_skills: list[str], lookup: dict[str, str]) -> list[tuple[str, str]]:
+    """Job skills the user has through another skill (Redis -> NoSQL, Spring Boot -> Spring), not yet on the
+    resume under any name: [(job's name, the user's skill that implies it)]. Not invented (core rule 2)."""
+    out = []
+    for j in job_skills:
+        if any(f in lookup for f in _forms(j)):
+            continue
+        k = matching.key(j)
+        src = next((s for s in own if k in matching.implied(matching.key(s))), None)
+        if src:
+            out.append((j, src))
+            lookup[k] = j
+    return out
+
+
 def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
                    allowed_skills: list[str], foreign_skills: set[str],
-                   job_skills: list[str] = ()) -> tuple[dict, dict[str, str]]:
+                   job_skills: list[str] = (), changes: dict | None = None) -> tuple[dict, dict[str, str]]:
     """The resume_engine JSON for this profile, with the AI's priorities and rewrites applied safely.
     Returns (profile, {text on the resume: original text}) so cuts can be traced back."""
     by_id = {b.id: b for b in (ai.bullets if ai else [])}
@@ -166,6 +217,7 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
 
     # Skill rows: the AI's grouping, filtered to the user's own skills; anything it left out goes last.
     names, lookup = display_skills(list(allowed_skills), list(job_skills))
+    added = implied_job_skills(list(allowed_skills), list(job_skills), lookup)
     rows, placed = [], set()
     for g in (ai.skill_groups if ai else [])[:5]:
         items = []
@@ -179,6 +231,20 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
     rest = [s for s in names if s not in placed]
     if rest:
         rows.append({"label": "Other" if rows else "Skills", "items": rest})
+    for name, src in added:  # next to the skill that implies it
+        shown_src = lookup.get(matching.key(src))
+        row = next((r for r in rows if shown_src in r["items"]), None)
+        if row is None:
+            row = {"label": "Skills", "items": []}
+            rows.append(row)
+        at = row["items"].index(shown_src) + 1 if shown_src in row["items"] else len(row["items"])
+        row["items"].insert(at, name)
+    if changes is not None:
+        pairs = sorted({(s, lookup[matching.key(s)]) for s in allowed_skills
+                        if lookup.get(matching.key(s), s) != s})
+        changes["renamed"] = [{"from": a, "to": b} for a, b in pairs]
+        changes["added"] = [{"skill": n, "because": src} for n, src in added]
+        changes["summary"] = bool(summary and p.summary and summary != p.summary)
 
     extras = [f"{c.name}" + (f" ({c.issuer})" if c.issuer else "") for c in p.certifications]
     extras += [a.title + (f": {a.description}" if a.description else "") for a in p.achievements]
@@ -253,12 +319,65 @@ def _take_quota(db: Session, user: User) -> None:
                        402, q)
 
 
-def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str) -> TailoredResume:
+def sources(db: Session, user: User) -> list[dict]:
+    """Resumes the user can tailor from besides the profile: imported ones and earlier uploads, newest first,
+    one per file name."""
+    from app.models import Resume
+    out = []
+    for r in db.scalars(select(Resume).where(Resume.user_id == user.id, Resume.status == "ready")
+                        .order_by(Resume.created_at.desc()).limit(30)):
+        out.append({"id": f"resume:{r.id}", "name": r.filename or "Imported resume", "created_at": r.created_at})
+    for tr in db.scalars(select(TailoredResume).where(TailoredResume.user_id == user.id)
+                         .order_by(TailoredResume.created_at.desc()).limit(50)):
+        lj = tr.layout_json or {}
+        if lj.get("source") == "upload" and lj.get("upload_path"):
+            out.append({"id": f"upload:{tr.id}", "name": lj.get("filename") or "Uploaded resume",
+                        "created_at": tr.created_at})
+    out.sort(key=lambda x: x["created_at"], reverse=True)
+    seen, uniq = set(), []
+    for x in out:
+        if x["name"] not in seen:
+            seen.add(x["name"])
+            uniq.append(x)
+    return uniq
+
+
+def _source_layout(db: Session, user: User, source: str) -> dict:
+    """layout_json for tailoring from an earlier file; reuses what was already read, so no AI call."""
+    from app.models import Resume
+    kind, _, raw = source.partition(":")
+    try:
+        sid = uuid.UUID(raw)
+    except ValueError:
+        raise AppError("NOT_FOUND", "Resume not found.", 404)
+    if kind == "resume":
+        r = db.get(Resume, sid)
+        if r is None or r.user_id != user.id or r.status != "ready":
+            raise AppError("NOT_FOUND", "Resume not found.", 404)
+        out = {"upload_path": r.original_file_path, "filename": r.filename or "Imported resume"}
+        if r.parsed_json:
+            out["parsed"] = r.parsed_json
+        return out
+    if kind == "upload":
+        tr = db.get(TailoredResume, sid)
+        lj = (tr.layout_json or {}) if tr is not None and tr.user_id == user.id else {}
+        if lj.get("source") != "upload":
+            raise AppError("NOT_FOUND", "Resume not found.", 404)
+        return {k: lj[k] for k in ("upload_path", "filename", "parsed") if k in lj}
+    raise AppError("NOT_FOUND", "Resume not found.", 404)
+
+
+def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str,
+           source: str | None = None) -> TailoredResume:
     job = _get_job(db, user, job_id)
-    _check_profile(db, user)
+    layout = {"pinned": []}
+    if source:
+        layout |= {"source": "upload", **_source_layout(db, user, source)}
+    else:
+        _check_profile(db, user)
     _take_quota(db, user)
     tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template=template, status="building",
-                        layout_json={"pinned": []})
+                        layout_json=layout)
     db.add(tr)
     db.flush()
     job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
@@ -438,13 +557,15 @@ def build_task(payload: dict, db: Session) -> dict:
     have = {matching.key(s) for s in ctx_allowed}
     foreign = {matching.key(js.skill.name) for js in job.skills} - have
     for s in ctx_allowed:  # implied skills count as theirs too (PostgreSQL -> SQL)
-        foreign -= {matching.key(x) for x in matching.IMPLIES.get(matching.key(s), ())}
+        foreign -= matching.implied(matching.key(s))
 
     _latex_on_path()
     ai = _ai_tailor(job, p, payload)
     layout = dict(tr.layout_json or {})
     pinned = set(layout.get("pinned", []))
-    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, [js.skill.name for js in job.skills])
+    changes: dict = {}
+    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, [js.skill.name for js in job.skills], changes)
+    changes["rewrites"] = [{"before": o, "after": t} for t, o in shown.items() if t != o]
     names = {**{b["text"]: x["role"] for x in prof["experience"] for b in x["bullets"]},
              **{b["text"]: x["name"] for x in prof["projects"] for b in x["bullets"]}}
     try:
@@ -471,6 +592,6 @@ def build_task(payload: dict, db: Session) -> dict:
     tr.pdf_path, tr.tex_path, tr.status, tr.error = f"{base}.pdf", f"{base}.tex", "ready", None
     tr.layout_json = {**layout, "pinned": sorted(pinned), "cut": cut, "pages": result.pages, "fits": result.fits,
                       "warning": result.warning, "tailored": ai is not None, "rewritten": rewritten,
-                      "ats_before": ats_before, "ats_after": ats_after}
+                      "ats_before": ats_before, "ats_after": ats_after, "changes": changes}
     db.commit()
     return {"status": "ready", "pages": result.pages, "cut": len(cut)}

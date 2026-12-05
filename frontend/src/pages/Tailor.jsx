@@ -105,18 +105,25 @@ export default function Tailor() {
               </div>
               <p className="mt-2 text-center text-sm text-slate-600">
                 {d.ats_before && d.ats_after.score > d.ats_before.score
-                  ? `ATS score up ${d.ats_after.score - d.ats_before.score} points for this job.`
-                  : "Your wording already matched this job; the score is limited by skills you don't have yet."}
+                  ? `Up ${d.ats_after.score - d.ats_before.score} points for this job.`
+                  : "Same score: your resume already used the job's words."}
               </p>
-              {d.match_score != null && (
-                <p className="mt-1 text-center text-xs text-slate-500">Skill match for this job: <span className="font-medium text-slate-700">{d.match_score}%</span></p>
-              )}
+              <p className="mt-1 text-center text-xs text-slate-500">
+                {d.ats_after.matched.length} of {d.ats_after.matched.length + d.ats_after.missing.length} job skills on your resume
+                {d.match_score != null && <> · skill match <span className="font-medium text-slate-700">{d.match_score}%</span></>}
+              </p>
               {d.ats_after.missing?.length > 0 && (
-                <p className="mt-3 text-xs text-slate-500">
-                  <span className="font-medium text-slate-700">Still missing:</span> {d.ats_after.missing.slice(0, 8).join(", ")}
-                  {d.ats_after.missing.length > 8 && ` +${d.ats_after.missing.length - 8} more`}.{" "}
-                  Used one of these? Confirm it on the job page and rebuild.
-                </p>
+                <div className="mt-3 rounded-md bg-slate-50 p-2.5 text-xs text-slate-600">
+                  <p>
+                    <span className="font-medium text-slate-800">What's holding it back:</span> the job asks for{" "}
+                    {d.ats_after.missing.slice(0, 6).join(", ")}
+                    {d.ats_after.missing.length > 6 && ` and ${d.ats_after.missing.length - 6} more`}, which aren't in your profile.
+                    We never add skills you haven't confirmed.
+                  </p>
+                  <Link to={`/jobs/${d.job_id}`} className="mt-1 inline-block font-medium text-indigo-600 hover:underline">
+                    Used one of these? Confirm it on the job page, then rebuild →
+                  </Link>
+                </div>
               )}
               <div className="mt-2"><AtsChecks ats={d.ats_after} /></div>
             </div>
@@ -124,13 +131,14 @@ export default function Tailor() {
 
           {d.status === "ready" && (
             <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">What changed</h2>
-              <ul className="mt-2 space-y-1 text-slate-600">
-                <li>{d.pages} page{d.pages > 1 ? "s" : ""}{d.fits === false ? " (still too long: add fewer bullets per entry)" : ""}</li>
-                {d.tailored
-                  ? <li>Bullets ranked for this job{d.rewritten ? `, ${d.rewritten} reworded` : ""}</li>
-                  : <li className="text-amber-700">AI was busy: built from your profile as it is. Rebuild to try again.</li>}
-                <li>{d.cut.length ? `${d.cut.length} bullet${d.cut.length > 1 ? "s" : ""} cut to fit` : "Nothing cut"}</li>
+              <h2 className="font-medium text-slate-900">What we changed for this job</h2>
+              {!d.tailored && (
+                <p className="mt-2 text-amber-700">The AI was busy, so this was built from your profile as it is. Rebuild to try again.</p>
+              )}
+              <Changes changes={d.changes} />
+              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                <li>Bullets ordered by how much they matter for this job</li>
+                <li>{d.pages} page{d.pages > 1 ? "s" : ""}{d.fits === false ? " (still too long: add fewer bullets per entry)" : ""} · {d.cut.length ? `${d.cut.length} bullet${d.cut.length > 1 ? "s" : ""} cut to fit` : "nothing cut"}</li>
               </ul>
               {d.warning && <p className="mt-2 text-amber-700">{d.warning}</p>}
             </div>
@@ -189,5 +197,59 @@ export default function Tailor() {
         </aside>
       </div>
     </main>
+  );
+}
+
+// What tailoring changed: skills in the job's words, skills you have through another one, reworded bullets.
+function Changes({ changes }) {
+  const [showAll, setShowAll] = useState(false);
+  if (!changes) return <p className="mt-2 text-slate-500">Rebuild to see the full list of changes.</p>;
+  const { renamed = [], added = [], rewrites = [], summary } = changes;
+  if (!renamed.length && !added.length && !rewrites.length && !summary) {
+    return <p className="mt-2 text-slate-600">Your profile already matched this job's wording, so only the order changed.</p>;
+  }
+  const shown = showAll ? rewrites : rewrites.slice(0, 2);
+  return (
+    <div className="mt-2 space-y-3">
+      {renamed.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-slate-700">Skills written the way the job writes them</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+            {renamed.map((r) => (
+              <li key={r.from}><span className="text-slate-400 line-through">{r.from}</span> → <span className="font-medium text-slate-800">{r.to}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {added.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-slate-700">Added: skills the job names that you already have</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+            {added.map((a) => (
+              <li key={a.skill}><span className="font-medium text-emerald-700">+ {a.skill}</span> <span className="text-slate-400">(you know {a.because})</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {summary && <p className="text-xs text-slate-600"><span className="font-medium text-slate-700">Summary</span> reworded for this role.</p>}
+      {rewrites.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-slate-700">{rewrites.length} bullet{rewrites.length > 1 ? "s" : ""} reworded (same facts)</p>
+          <ul className="mt-1 space-y-2">
+            {shown.map((r) => (
+              <li key={r.before} className="text-xs">
+                <p className="text-slate-400 line-through">{r.before}</p>
+                <p className="text-slate-800">{r.after}</p>
+              </li>
+            ))}
+          </ul>
+          {rewrites.length > 2 && (
+            <button type="button" onClick={() => setShowAll(!showAll)} className="mt-1 text-xs font-medium text-indigo-600 hover:underline">
+              {showAll ? "Show less" : `Show all ${rewrites.length}`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

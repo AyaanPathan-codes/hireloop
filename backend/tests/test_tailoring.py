@@ -57,6 +57,7 @@ def fake(monkeypatch, tmp_path):
     """Fake AI and a fake LaTeX compile: the PDF is the .tex text; pages from a counter we control."""
     from app.core.config import get_settings
     monkeypatch.setattr(get_settings(), "local_storage_dir", str(tmp_path))
+    monkeypatch.setattr(get_settings(), "free_tailors_per_month", 3)  # not the local .env value
     state = {"ai": AI, "pages": lambda tex: 1, "calls": [], "parsed": PARSED}
 
     def generate(name, schema, text):
@@ -348,3 +349,40 @@ def test_standalone_ats_check(client, auth, fake):
     assert r["with_job"] and r["job_title"] == "Backend Developer" and "Kubernetes" in r["missing"]
     assert client.post("/api/v1/ats/check", data={"text": "short"}, headers=auth).status_code == 422
     assert client.post("/api/v1/ats/check", data={"text": text}).status_code == 401
+
+
+def test_job_spelling_and_implied_skills():
+    own = ["Micro Services Architecture", "JWT Authentication", "Hibernate", "Redis", "Spring Boot", "React Native"]
+    job = ["Microservices", "JWT", "JPA/Hibernate", "NoSQL", "Spring", "Spring Cloud", "React"]
+    names, lookup = tailoring.display_skills(own, job)
+    assert names == ["Microservices", "JWT", "JPA/Hibernate", "Redis", "Spring Boot", "React Native"]
+    added = tailoring.implied_job_skills(own, job, lookup)
+    assert added == [("NoSQL", "Redis"), ("Spring", "Spring Boot")]  # never Spring Cloud or React
+
+
+def test_changes_recorded_and_tailor_from_earlier_source(client, auth, db_session, fake):
+    import io
+    import docx
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    ch = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()["changes"]
+    assert set(ch) >= {"renamed", "added", "rewrites", "summary"}
+
+    d = docx.Document()
+    d.add_paragraph("Asha R. Data Intern at Beta. Cleaned 2 million rows with Pandas. " * 5)
+    buf = io.BytesIO()
+    d.save(buf)
+    up = client.post("/api/v1/tailor/upload", data={"job_id": jid}, headers=auth,
+                     files={"file": ("mine.docx", buf.getvalue(), "application/octet-stream")}).json()
+    run_all(db_session)
+    src = client.get("/api/v1/tailor/sources", headers=auth).json()
+    assert [s["name"] for s in src] == ["mine.docx"] and src[0]["id"] == f"upload:{up['id']}"
+    parses = fake["calls"].count("parse_resume")
+    again = client.post("/api/v1/tailor", json={"job_id": jid, "source": src[0]["id"]}, headers=auth).json()
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{again['id']}", headers=auth).json()
+    assert t["status"] == "ready" and t["source_name"] == "mine.docx"
+    assert fake["calls"].count("parse_resume") == parses  # already read: no AI call
+    bad = client.post("/api/v1/tailor", json={"job_id": jid, "source": f"upload:{tid}"}, headers=auth)
+    assert bad.status_code == 404  # a profile resume isn't a file source

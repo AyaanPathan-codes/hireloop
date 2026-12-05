@@ -22,10 +22,22 @@ WORD = re.compile(r"[A-Za-z0-9+#.]+(?:[-/][A-Za-z0-9+#.]+)*")
 MAX_NGRAM = 5
 
 
+def implied(k: str) -> set[str]:
+    """Matching keys a skill implies (PostgreSQL -> SQL). IMPLIES is keyed by normalize(); key() may also
+    drop a plural "s" ("Redis" -> "redi"), so both forms are looked up."""
+    return {key(x) for x in _IMPLIES_BY_KEY.get(k, ())}
+
+
 def key(name: str) -> str:
     """Matching key: normalized name, singular ("rest apis" and "REST API" are one key)."""
     k = normalize(name)
     return k[:-1] if len(k) > 4 and k.endswith("s") and not k.endswith("ss") else k
+
+
+_IMPLIES_BY_KEY: dict[str, set[str]] = {}
+for _src, _dst in IMPLIES.items():
+    _IMPLIES_BY_KEY.setdefault(key(_src), set()).update(_dst)
+    _IMPLIES_BY_KEY.setdefault(_src, set()).update(_dst)
 
 
 @dataclass
@@ -102,8 +114,8 @@ def build_profile(p: ProfileOut, confirmed: dict[str, str] | None = None) -> Mat
 
     # A specific skill shows the general one: PostgreSQL -> SQL, Spring Boot -> Java.
     for k, ev in list(m.evidence.items()):
-        for implied in IMPLIES.get(k, ()):
-            add(key(implied), ev)
+        for k2 in implied(k):
+            add(k2, ev)
 
     m.payload = {
         "skills": resume_skills[:100],

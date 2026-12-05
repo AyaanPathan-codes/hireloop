@@ -71,10 +71,11 @@ def score(text: str, job: JobTerms | None = None, bullets: list[str] | None = No
         total = sum(w for _, w in weights)
         got = exact = 0
         for name, w in weights:
-            if matching.key(name) in keys:
+            alts = [name] + [x for x in re.split(r"\s*/\s*|\s+or\s+", name) if x.strip() and x != name]
+            if any(matching.key(a) in keys for a in alts):
                 got += w
                 res.matched.append(name)
-                if name.lower() in lower:
+                if any(a.lower() in lower for a in alts):
                     exact += w
                 else:
                     res.reworded.append(name)

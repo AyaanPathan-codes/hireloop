@@ -1,23 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getQuota, listTailors, startTailor, startTailorFromUpload } from "../api/tailor.js";
+import { getQuota, listSources, listTailors, startTailor, startTailorFromUpload } from "../api/tailor.js";
 import { ResumeRow } from "../pages/Resumes.jsx";
 
 // Job page: make a tailored resume for this job from the profile or an uploaded file,
 // and list the ones already made for it.
 export default function TailorCard({ job }) {
   const [pages, setPages] = useState(1);
-  const [source, setSource] = useState("profile"); // profile | upload
+  const [source, setSource] = useState("profile"); // profile | new | "resume:<id>" | "upload:<id>"
   const [file, setFile] = useState(null);
   const fileInput = useRef(null);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const quota = useQuery({ queryKey: ["tailor-quota"], queryFn: getQuota });
+  const saved = useQuery({ queryKey: ["tailor-sources"], queryFn: listSources });
   const previous = useQuery({ queryKey: ["tailors", job.id], queryFn: () => listTailors(job.id) });
   const start = useMutation({
-    mutationFn: () => (source === "upload" ? startTailorFromUpload(job.id, pages, file) : startTailor(job.id, pages)),
+    mutationFn: () =>
+      source === "new" ? startTailorFromUpload(job.id, pages, file)
+        : startTailor(job.id, pages, source === "profile" ? null : source),
     onSuccess: (t) => {
+      qc.invalidateQueries({ queryKey: ["tailor-sources"] });
       qc.invalidateQueries({ queryKey: ["tailor-quota"] });
       qc.invalidateQueries({ queryKey: ["tailors"] });
       navigate(`/tailor/${t.id}`);
@@ -37,11 +41,24 @@ export default function TailorCard({ job }) {
       </p>
 
       <p className="mt-3 text-xs font-medium text-slate-500">Start from</p>
-      <div className="mt-1 inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm" role="group" aria-label="Source">
-        <button type="button" onClick={() => setSource("profile")} className={seg(source === "profile")}>My profile</button>
-        <button type="button" onClick={() => setSource("upload")} className={seg(source === "upload")}>Upload a resume</button>
-      </div>
-      {source === "upload" && (
+      <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Resume to start from"
+        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+        <option value="profile">My profile</option>
+        {saved.data?.length > 0 && (
+          <optgroup label="Your resumes">
+            {saved.data.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} · {new Date(s.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <option value="new">Upload a new resume...</option>
+      </select>
+      {source !== "profile" && source !== "new" && (
+        <p className="mt-1 text-xs text-slate-500">Already read, so it starts right away. Your profile isn't changed.</p>
+      )}
+      {source === "new" && (
         <div className="mt-2">
           <input ref={fileInput} type="file" accept=".pdf,.docx" className="hidden"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -64,7 +81,7 @@ export default function TailorCard({ job }) {
 
       <button
         onClick={() => start.mutate()}
-        disabled={!ready || start.isPending || left === 0 || (source === "upload" && !file)}
+        disabled={!ready || start.isPending || left === 0 || (source === "new" && !file)}
         className="mt-4 w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
       >
         {start.isPending ? "Starting..." : "Tailor my resume"}

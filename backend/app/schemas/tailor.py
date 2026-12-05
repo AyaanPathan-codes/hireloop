@@ -8,6 +8,13 @@ class TailorIn(BaseModel):
     job_id: str = Field(min_length=1, max_length=40)
     pages: Literal[1, 2] = 1
     template: Literal["classic"] = "classic"
+    source: str | None = Field(default=None, max_length=60)  # "resume:<id>" or "upload:<id>"; None = profile
+
+
+class SourceOut(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
 
 
 class RebuildIn(BaseModel):
@@ -41,6 +48,7 @@ class TailorOut(BaseModel):
     match_score: int | None = None  # the job's match % for you now
     source: str = "profile"  # profile | upload
     source_name: str | None = None  # uploaded file name
+    changes: dict | None = None  # renamed / added skills, rewritten bullets
     created_at: datetime
     free_rebuild_until: datetime
 

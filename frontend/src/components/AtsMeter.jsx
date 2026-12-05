@@ -31,6 +31,13 @@ export function AtsChecks({ ats, open: startOpen = false }) {
         {open ? "Hide details" : "How it's scored"}
       </button>
       {open && (
+        <p className="mt-2 rounded-md bg-slate-50 p-2 text-xs text-slate-500">
+          An estimate from the checks ATS like Workday, Greenhouse and Lever run: can they find the job's skills
+          (in its spelling), the usual headings, your contact details and numbers in your bullets. No ATS publishes
+          one official score, so treat it as a guide; the job-skill parts count most.
+        </p>
+      )}
+      {open && (
         <ul className="mt-2 space-y-2">
           {ats.checks.map((c) => (
             <li key={c.name} className="text-sm">
@@ -59,6 +66,11 @@ export default function AtsMeter({ ats, title = "ATS score", note }) {
         <div className="min-w-0">
           <h2 className="font-medium text-slate-900">{title}</h2>
           {note && <p className="text-xs text-slate-500">{note}</p>}
+          {ats.matched && (
+            <p className="mt-0.5 text-xs text-slate-500">
+              {ats.matched.length} of {ats.matched.length + ats.missing.length} job skills found
+            </p>
+          )}
         </div>
       </div>
       {ats.missing?.length > 0 && (

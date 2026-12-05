@@ -7,7 +7,7 @@ from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
 from app.models import Job, TailoredResume
-from app.schemas.tailor import LinkOut, QuotaOut, RebuildIn, TailorIn, TailorOut
+from app.schemas.tailor import LinkOut, QuotaOut, RebuildIn, SourceOut, TailorIn, TailorOut
 from app.services import jobs as jobs_svc
 from app.services import tailoring as svc
 from app.services.profile import ensure_user
@@ -25,7 +25,7 @@ def _out(db: Session, tr: TailoredResume, user=None) -> TailorOut:
         warning=lj.get("warning"), tailored=lj.get("tailored"), rewritten=lj.get("rewritten", 0),
         ats_before=lj.get("ats_before"), ats_after=lj.get("ats_after"),
         match_score=jobs_svc.match_score(db, user, job) if user is not None and job is not None else None,
-        source=lj.get("source", "profile"), source_name=lj.get("filename"),
+        source=lj.get("source", "profile"), source_name=lj.get("filename"), changes=lj.get("changes"),
         created_at=tr.created_at, free_rebuild_until=svc.free_until(tr),
     )
 
@@ -40,7 +40,7 @@ def _uuid(value: str) -> uuid.UUID:
 @router.post("", response_model=TailorOut, status_code=201)
 def start(data: TailorIn, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     u = ensure_user(db, user.id, user.email)
-    return _out(db, svc.create(db, u, _uuid(data.job_id), data.pages, data.template))
+    return _out(db, svc.create(db, u, _uuid(data.job_id), data.pages, data.template, data.source))
 
 
 @router.post("/upload", response_model=TailorOut, status_code=201)
@@ -50,6 +50,12 @@ async def start_from_upload(file: UploadFile, job_id: str = Form(max_length=40),
     data = await file.read(5 * 1024 * 1024 + 1)
     u = ensure_user(db, user.id, user.email)
     return _out(db, svc.create_from_upload(db, u, _uuid(job_id), pages, data, file.filename or ""))
+
+
+@router.get("/sources", response_model=list[SourceOut])
+def sources(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Resumes to tailor from besides the profile: imported files and earlier uploads."""
+    return svc.sources(db, ensure_user(db, user.id, user.email))
 
 
 @router.get("/quota", response_model=QuotaOut)

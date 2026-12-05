@@ -6,6 +6,9 @@ os.environ.setdefault("SUPABASE_JWT_AUDIENCE", "authenticated")
 os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""  # tests never touch real storage
 os.environ["LLM_PROVIDER"] = "ollama"
 os.environ["RUN_WORKER_IN_API"] = "false"  # tests run jobs explicitly
+os.environ["JOB_FETCH_ENABLED"] = "false"
+os.environ["ADZUNA_APP_ID"] = ""
+os.environ["ADZUNA_APP_KEY"] = ""
 
 import jwt  # noqa: E402
 import pytest  # noqa: E402

@@ -133,7 +133,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **resumes**: `id`, `user_id`, `original_file_path` (`<user_id>/resumes/<id>.<ext>`, never the user's filename), `filename`, `parsed_json jsonb`, `status` (`parsing` | `ready` | `failed`), `error` (user-facing reason)
 
-**jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id` (manual: `<user_id>:<hash>`), `source_url`, `created_by` (manual jobs only: they are visible only to that user), `company`, `title`, `location`, `country` (default `IN`), `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector` (generated column + GIN index, Postgres only; not mapped in SQLAlchemy), `description_hash`, `analysis_status` (`pending` | `ready` | `failed`: skill extraction by the `extract_job` task), `fetched_at`. Unique: (`source`, `source_id`).
+**jobs** (shared across users): `id`, `source` (`adzuna` | `greenhouse` | `lever` | `ashby` | `manual`), `source_id` (manual: `<user_id>:<hash>`), `source_url`, `created_by` (manual jobs only: they are visible only to that user), `company`, `title`, `location`, `country` (default `IN`), `description`, `experience_min_years`, `experience_max_years`, `experience_label` (`fresher` | `junior` | `mid` | `senior` | `unknown`), `fit_warning` (text, nullable), `search_vector tsvector` (generated column + GIN index, Postgres only; not mapped in SQLAlchemy), `description_hash`, `analysis_status` (`new` = fetched, skills not read yet: reading starts when someone opens the job | `pending` | `ready` | `failed`: skill extraction by the `extract_job` task), `fetched_at`, `posted_at`, `closed_at` (set when the source stops listing the job; closed jobs are hidden from the list but open by link). Unique: (`source`, `source_id`).
 
 **job_skills**: `job_id`, `skill_id`, `importance` (`required` | `nice_to_have`), `alt_group int` (nullable: skills with the same number are alternatives, e.g. "Java or Go"; any one meets the requirement). Primary key: (`job_id`, `skill_id`).
 
@@ -149,7 +149,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **payments**: `id`, `user_id`, `plan_id`, `razorpay_order_id` (unique), `razorpay_payment_id` (unique, nullable), `amount_paise`, `status` (`created` | `paid` | `failed` | `refunded`), `raw_webhook jsonb`, `created_at`, `paid_at`
 
-**background_jobs**: `id`, `type` (`parse_resume` | `extract_job` | `fetch_jobs` | `build_resume` | `send_email` | `check_links`), `user_id` (nullable, owner: users can only read their own jobs), `payload jsonb`, `result jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int` (max 3, exponential backoff), `run_after timestamptz`, `last_error`
+**background_jobs**: `id`, `type` (`parse_resume` | `extract_job` | `match_job` | `fetch_jobs` | `fetch_board` | `fetch_adzuna` | `build_resume` | `send_email` | `check_links`), `user_id` (nullable, owner: users can only read their own jobs), `payload jsonb`, `result jsonb`, `status` (`queued` | `running` | `done` | `failed`), `attempts int` (max 3, exponential backoff), `run_after timestamptz`, `last_error`
 
 Credit balance is never stored as a number that gets edited. It is the sum of `credit_ledger.amount` for the user. Cache it in code if needed, but the ledger is the source of truth.
 
@@ -184,7 +184,8 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `POST /resumes/{id}/apply-to-profile` copies parsed data into the profile tables
 
 **Jobs**
-- `GET /jobs?q=&location=&level=&page=` (full-text search, filters)
+- `GET /jobs?q=&location=&level=&source=mine|feed&internship=true&page=` (full-text search, filters; open jobs only, newest first)
+- Job feed: the worker queues `fetch_jobs` every `JOB_FETCH_INTERVAL_HOURS` (6). It fans out to one `fetch_board` task per company in `services/job_sources.py` (India-located jobs only) plus `fetch_adzuna` when the Adzuna keys are set.
 - `GET /jobs/{id}`
 - `POST /jobs/manual` (paste a job description; a `manual` job is created)
 - `POST /jobs/from-url` with `{url}`: reads Greenhouse / Lever / Ashby through their public APIs, other career pages through JSON-LD or page text. LinkedIn, Naukri, Indeed and Glassdoor are never fetched: the UI asks the user to copy the text, and the link is saved (canonical form) so the same job isn't added twice.

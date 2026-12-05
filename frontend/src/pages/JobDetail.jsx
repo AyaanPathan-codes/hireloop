@@ -51,6 +51,11 @@ export default function JobDetail() {
         <LevelBadge level={j.experience_label} min={j.experience_min_years} max={j.experience_max_years} />
         <FitBadge fit={j.fit} status={j.analysis_status} />
       </div>
+      {j.closed && (
+        <p className="mt-3 rounded-md bg-slate-100 p-3 text-sm text-slate-600">
+          This job is no longer listed on the company's site. It may have closed.
+        </p>
+      )}
       {j.fit_warning && (
         <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-800">⚠ {j.fit_warning}</p>
       )}

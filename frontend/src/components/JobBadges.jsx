@@ -23,6 +23,7 @@ export function LevelBadge({ level, min, max }) {
 }
 
 export function FitBadge({ fit, status }) {
+  if (status === "new") return <span className={`${pill} bg-indigo-50 text-indigo-600`}>Open to see your match</span>;
   if (status === "pending") return <span className={`${pill} bg-slate-100 text-slate-500`}>Analysing...</span>;
   if (status === "failed" || !fit) return null;
   return <span className={`${pill} ${FIT[fit.label] ?? FIT["Not for you yet"]}`}>{fit.label}</span>;

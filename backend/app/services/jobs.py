@@ -254,7 +254,7 @@ def _summary_fields(job: Job, ctx: UserContext, matches: dict, state: str) -> di
         id=str(job.id), source=job.source, title=job.title, company=job.company, location=job.location,
         experience_label=job.experience_label, experience_min_years=job.experience_min_years,
         experience_max_years=job.experience_max_years, fit_warning=job.fit_warning,
-        analysis_status=job.analysis_status, created_at=job.created_at,
+        analysis_status=job.analysis_status, created_at=job.created_at, posted_at=job.posted_at,
         fit=_fit(job, ctx, matches, state),
     )
 
@@ -263,12 +263,16 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
     job = db.scalar(_visible(user.id).where(Job.id == job_id))
     if job is None:
         return None
+    if job.analysis_status == "new":  # fetched job opened for the first time: read its skills now
+        job.analysis_status = "pending"
+        db.commit()
+        job_queue.enqueue(db, "extract_job", {"job_id": str(job.id)}, user_id=user.id)
     ctx = user_context(db, user)
     matches, state = _evaluate(db, job, ctx, _analyses(db, user.id, [job.id]).get(job.id), queue=True)
     skills = sorted(job.skills, key=lambda js: (js.importance != "required", js.skill.name.lower()))
     return JobDetail(
         **_summary_fields(job, ctx, matches, state), description=job.description, source_url=job.source_url,
-        editable=job.created_by == user.id,
+        editable=job.created_by == user.id, closed=job.closed_at is not None,
         skills=[JobSkillOut(name=js.skill.name, importance=js.importance, alt_group=js.alt_group,
                             have=matches[js.skill_id].status == matching.HAVE,
                             status=matches[js.skill_id].status, evidence=matches[js.skill_id].evidence)
@@ -277,22 +281,32 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
 
 
 def search(db: Session, user: User, q: str | None, location: str | None, level: str | None,
-           page: int) -> JobPage:
-    stmt = _visible(user.id)
+           page: int, source: str | None = None, internship: bool = False) -> JobPage:
+    stmt = _visible(user.id).where(Job.closed_at.is_(None))
+    if source == "mine":
+        stmt = stmt.where(Job.created_by == user.id)
+    elif source == "feed":
+        stmt = stmt.where(Job.created_by.is_(None))
     if level in LEVELS:
         stmt = stmt.where(Job.experience_label == level)
+    if internship:  # whole words only: full-text stemming turns "internal" into "intern"
+        if db.bind.dialect.name == "postgresql":
+            stmt = stmt.where(Job.title.op("~*")(r"\m(intern|interns|internship|internships)\M"))
+        else:
+            stmt = stmt.where(Job.title.ilike("%intern%"))
     if location:
         stmt = stmt.where(Job.location.ilike(f"%{location.strip()[:100]}%"))
     q = (q or "").strip()[:200]
+    newest = func.coalesce(Job.posted_at, Job.created_at).desc()
     if q and db.bind.dialect.name == "postgresql":
         query = func.websearch_to_tsquery("english", q)
         vector = literal_column("jobs.search_vector")
-        stmt = stmt.where(vector.op("@@")(query)).order_by(func.ts_rank(vector, query).desc(), Job.created_at.desc())
+        stmt = stmt.where(vector.op("@@")(query)).order_by(func.ts_rank(vector, query).desc(), newest)
     else:
         if q:  # SQLite (tests) fallback
             like = f"%{q}%"
             stmt = stmt.where(or_(Job.title.ilike(like), Job.company.ilike(like), Job.description.ilike(like)))
-        stmt = stmt.order_by(Job.created_at.desc())
+        stmt = stmt.order_by(newest)
 
     page = max(1, page)
     rows = list(db.scalars(stmt.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1)))

@@ -37,9 +37,11 @@ class Job(Timestamped, Base):
     experience_label: Mapped[str] = mapped_column(String(20), default="unknown")
     fit_warning: Mapped[str | None] = mapped_column(Text)
     description_hash: Mapped[str] = mapped_column(String(64), index=True)
-    # Skill extraction (LLM, once per job): pending | ready | failed
+    # Skill extraction (LLM, once per job): new (fetched; starts when someone opens it) | pending | ready | failed
     analysis_status: Mapped[str] = mapped_column(String(20), default="pending")
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # as the source reports it
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # no longer listed by its source
     skills: Mapped[list["JobSkill"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
 
 

@@ -1,0 +1,226 @@
+"""Job feed (build step 4b): company boards (Greenhouse, Lever, Ashby) and Adzuna India.
+
+Fetched jobs are shared by all users. Experience labels come from the rules at once (free);
+skills are read by the LLM only when someone opens the job (analysis_status "new"), to keep
+LLM costs and rate limits low. Jobs no longer listed by their board get `closed_at`.
+"""
+import html
+import logging
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.models import BackgroundJob, Job, JobAnalysis, JobSkill
+from app.services import experience, job_queue
+from app.services.job_sources import BOARDS
+from app.services.job_url import MAX_TEXT, _clean, html_to_text
+from app.services.jobs import description_hash
+
+log = logging.getLogger("hireloop.job_fetcher")
+TIMEOUT = httpx.Timeout(30.0, connect=10.0)
+HEADERS = {"User-Agent": "HireloopJobFeed/1.0"}
+INDIA = re.compile(
+    r"\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|chennai|delhi|gurgaon|gurugram|noida|kolkata|"
+    r"ahmedabad|jaipur|kochi|chandigarh|indore|coimbatore|thiruvananthapuram|trivandrum|mysuru|mysore|"
+    r"nagpur|bhubaneswar|vadodara|surat|lucknow|goa)\b", re.I)
+ADZUNA_CLOSE_AFTER = timedelta(days=21)  # Adzuna search results are not a full list: close by age
+
+
+@dataclass
+class Posting:
+    source: str
+    source_id: str
+    url: str | None
+    title: str | None
+    company: str | None
+    location: str | None
+    description: str
+    posted_at: datetime | None
+
+
+def in_india(location: str | None) -> bool:
+    return bool(location and INDIA.search(location))
+
+
+def _ts(value) -> datetime | None:
+    try:
+        if isinstance(value, (int, float)):  # Lever: milliseconds
+            return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+        if isinstance(value, str) and value:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, OSError):
+        pass
+    return None
+
+
+def _greenhouse(client: httpx.Client, token: str, company: str) -> list[Posting]:
+    res = client.get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs", params={"content": "true"})
+    res.raise_for_status()
+    out = []
+    for j in res.json().get("jobs", []):
+        loc = (j.get("location") or {}).get("name")
+        if in_india(loc):
+            out.append(Posting("greenhouse", f"{token}:{j['id']}", j.get("absolute_url"), j.get("title"), company,
+                               loc, html_to_text(html.unescape(j.get("content") or "")),
+                               _ts(j.get("first_published") or j.get("updated_at"))))
+    return out
+
+
+def _lever(client: httpx.Client, token: str, company: str) -> list[Posting]:
+    res = client.get(f"https://api.lever.co/v0/postings/{token}", params={"mode": "json"})
+    res.raise_for_status()
+    out = []
+    for j in res.json():
+        cats = j.get("categories") or {}
+        loc = cats.get("location") or ", ".join(cats.get("allLocations") or [])
+        if not in_india(loc):
+            continue
+        parts = [j.get("descriptionPlain") or ""]
+        parts += [f"\n{x.get('text', '')}\n{html_to_text(x.get('content') or '')}" for x in j.get("lists") or []]
+        parts.append(j.get("additionalPlain") or "")
+        out.append(Posting("lever", f"{token}:{j['id']}", j.get("hostedUrl"), j.get("text"), company, loc,
+                           _clean("\n".join(parts)), _ts(j.get("createdAt"))))
+    return out
+
+
+def _ashby(client: httpx.Client, token: str, company: str) -> list[Posting]:
+    res = client.get(f"https://api.ashbyhq.com/posting-api/job-board/{token}")
+    res.raise_for_status()
+    out = []
+    for j in res.json().get("jobs", []):
+        if j.get("isListed") is False:
+            continue
+        locs = [j.get("location") or ""] + [s.get("location") or "" for s in j.get("secondaryLocations") or []]
+        loc = next((l for l in locs if in_india(l)), None)
+        if loc:
+            text = j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml") or "")
+            out.append(Posting("ashby", f"{token}:{j['id']}", j.get("jobUrl"), j.get("title"), company, loc,
+                               _clean(text), _ts(j.get("publishedAt"))))
+    return out
+
+
+PLATFORMS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby}
+
+
+def fetch_board(platform: str, token: str, company: str,
+                transport: httpx.BaseTransport | None = None) -> list[Posting]:
+    with httpx.Client(timeout=TIMEOUT, headers=HEADERS, transport=transport) as client:
+        return PLATFORMS[platform](client, token, company)
+
+
+def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = None) -> list[Posting]:
+    """IT jobs in India from the last week. Adzuna gives a snippet of the description, not all of it."""
+    out = []
+    with httpx.Client(timeout=TIMEOUT, headers=HEADERS, transport=transport) as client:
+        for page in range(1, settings.adzuna_pages + 1):
+            res = client.get(f"https://api.adzuna.com/v1/api/jobs/in/search/{page}", params={
+                "app_id": settings.adzuna_app_id, "app_key": settings.adzuna_app_key,
+                "results_per_page": 50, "category": "it-jobs", "max_days_old": 7, "sort_by": "date",
+            })
+            res.raise_for_status()
+            results = res.json().get("results", [])
+            for j in results:
+                out.append(Posting("adzuna", str(j["id"]), j.get("redirect_url"), j.get("title"),
+                                   (j.get("company") or {}).get("display_name"),
+                                   (j.get("location") or {}).get("display_name"),
+                                   html_to_text(j.get("description") or ""), _ts(j.get("created"))))
+            if len(results) < 50:
+                break
+    return out
+
+
+def _clip(v: str | None, n: int) -> str | None:
+    v = " ".join((v or "").split())
+    return v[:n] or None
+
+
+def save(db: Session, postings: list[Posting], board: tuple[str, str] | None = None) -> dict:
+    """Insert new postings, refresh changed ones, close jobs the board no longer lists.
+    `board` = (platform, token) for a full board listing; None for partial feeds like Adzuna."""
+    now = datetime.now(timezone.utc)
+    counts = {"new": 0, "updated": 0, "closed": 0}
+    seen: set[str] = set()
+    for p in postings:
+        desc = (p.description or "")[:MAX_TEXT]
+        if len(desc) < 50 or p.source_id in seen:
+            continue
+        seen.add(p.source_id)
+        digest = description_hash(desc)
+        job = db.scalar(select(Job).where(Job.source == p.source, Job.source_id == p.source_id))
+        if job is None:
+            job = Job(source=p.source, source_id=p.source_id, country="IN", analysis_status="new",
+                      description=desc, description_hash=digest)
+            db.add(job)
+            counts["new"] += 1
+        elif job.description_hash != digest:  # text changed: skills are read again on next open
+            db.execute(delete(JobSkill).where(JobSkill.job_id == job.id))
+            db.execute(delete(JobAnalysis).where(JobAnalysis.job_id == job.id))
+            job.description, job.description_hash, job.analysis_status = desc, digest, "new"
+            counts["updated"] += 1
+        job.source_url = _clip(p.url, 1000)
+        job.title, job.company, job.location = _clip(p.title, 300), _clip(p.company, 200), _clip(p.location, 200)
+        if job.analysis_status == "new":  # once the LLM has read it, keep its experience estimate
+            info = experience.detect(job.title or "", desc)
+            job.experience_min_years, job.experience_max_years = info.min_years, info.max_years
+            job.experience_label, job.fit_warning = info.label, info.fit_warning
+        job.posted_at, job.fetched_at, job.closed_at = p.posted_at, now, None
+    db.flush()
+
+    if board is not None:
+        platform, token = board
+        stale = update(Job).where(Job.source == platform, Job.source_id.like(f"{token}:%"),
+                                  Job.closed_at.is_(None), Job.source_id.not_in(seen or {""}))
+    else:
+        stale = update(Job).where(Job.source == "adzuna", Job.closed_at.is_(None),
+                                  Job.fetched_at < now - ADZUNA_CLOSE_AFTER)
+    counts["closed"] = db.execute(stale.values(closed_at=now).execution_options(synchronize_session=False)).rowcount
+    db.commit()
+    return counts
+
+
+# ---- worker tasks -------------------------------------------------------------------------
+
+def adzuna_enabled(s: Settings) -> bool:
+    return bool(s.adzuna_app_id and s.adzuna_app_key)
+
+
+def fetch_all_task(payload: dict, db: Session) -> dict:
+    """Fan out: one task per board, so a failing board doesn't stop the others."""
+    for platform, token, company in BOARDS:
+        job_queue.enqueue(db, "fetch_board", {"platform": platform, "token": token, "company": company})
+    adzuna = adzuna_enabled(get_settings())
+    if adzuna:
+        job_queue.enqueue(db, "fetch_adzuna", {})
+    return {"boards": len(BOARDS), "adzuna": adzuna}
+
+
+def fetch_board_task(payload: dict, db: Session) -> dict:
+    postings = fetch_board(payload["platform"], payload["token"], payload["company"])
+    counts = save(db, postings, board=(payload["platform"], payload["token"]))
+    log.info("fetched %s/%s: %s", payload["platform"], payload["token"], counts)
+    return counts
+
+
+def fetch_adzuna_task(payload: dict, db: Session) -> dict:
+    counts = save(db, fetch_adzuna(get_settings()))
+    log.info("fetched adzuna: %s", counts)
+    return counts
+
+
+def schedule_if_due(db: Session, settings: Settings | None = None) -> bool:
+    """Called by the worker loop: queue a full fetch every JOB_FETCH_INTERVAL_HOURS."""
+    s = settings or get_settings()
+    if not s.job_fetch_enabled:
+        return False
+    since = datetime.now(timezone.utc) - timedelta(hours=s.job_fetch_interval_hours)
+    recent = db.scalar(select(BackgroundJob.id).where(BackgroundJob.type == "fetch_jobs",
+                                                      BackgroundJob.created_at >= since).limit(1))
+    if recent is not None:
+        return False
+    job_queue.enqueue(db, "fetch_jobs", {})
+    return True

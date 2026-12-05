@@ -1,0 +1,156 @@
+"""Step 4b: job feed from company boards and Adzuna; India filter, updates, closing, lazy skill reading."""
+import httpx
+import pytest
+
+from app.core.config import Settings
+from app.models import BackgroundJob, Job
+from app.services import job_fetcher, job_queue, llm
+from app.services.job_fetcher import Posting, fetch_adzuna, fetch_board, save, schedule_if_due
+from app.workers.tasks import HANDLERS
+
+DESC = "<p>Build payment APIs with Python and SQL.</p><p>Freshers welcome, 0-1 years of experience.</p>"
+
+
+def routes(table):
+    return httpx.MockTransport(lambda req: httpx.Response(200, json=table[str(req.url).split("?")[0]]))
+
+
+def test_greenhouse_keeps_only_india_jobs():
+    t = routes({"https://boards-api.greenhouse.io/v1/boards/acme/jobs": {"jobs": [
+        {"id": 1, "title": "SDE 1", "location": {"name": "Bengaluru, India"}, "absolute_url": "https://x/1",
+         "content": DESC.replace("<", "&lt;").replace(">", "&gt;"), "first_published": "2026-12-01T10:00:00Z"},
+        {"id": 2, "title": "SDE 1", "location": {"name": "Dublin, Ireland"}, "content": "x"},
+        {"id": 3, "title": "SDE", "location": {"name": "Remote"}, "content": "x"},
+    ]}})
+    jobs = fetch_board("greenhouse", "acme", "Acme", transport=t)
+    assert [(j.source_id, j.company, j.location) for j in jobs] == [("acme:1", "Acme", "Bengaluru, India")]
+    assert "Build payment APIs" in jobs[0].description and jobs[0].posted_at.year == 2026
+
+
+def test_lever_and_ashby():
+    lever = routes({"https://api.lever.co/v0/postings/acme": [
+        {"id": "a", "text": "Backend Intern", "categories": {"location": "Pune"}, "hostedUrl": "https://l/a",
+         "descriptionPlain": "Build APIs. " * 10, "lists": [{"text": "You have", "content": "<li>Python</li>"}],
+         "createdAt": 1764000000000},
+        {"id": "b", "text": "SDE", "categories": {"location": "London"}, "descriptionPlain": "x"}]})
+    jobs = fetch_board("lever", "acme", "Acme", transport=lever)
+    assert [j.title for j in jobs] == ["Backend Intern"] and "- Python" in jobs[0].description
+
+    ashby = routes({"https://api.ashbyhq.com/posting-api/job-board/acme": {"jobs": [
+        {"id": "x", "title": "ML Engineer", "location": "San Francisco",
+         "secondaryLocations": [{"location": "Bengaluru"}], "descriptionPlain": "Train models. " * 10},
+        {"id": "y", "title": "Hidden", "location": "Pune", "isListed": False, "descriptionPlain": "x" * 100}]}})
+    jobs = fetch_board("ashby", "acme", "Acme", transport=ashby)
+    assert [(j.title, j.location) for j in jobs] == [("ML Engineer", "Bengaluru")]
+
+
+def test_adzuna_pages():
+    pages = []
+
+    def handler(req):
+        pages.append(req.url.path.rsplit("/", 1)[-1])
+        n = 50 if len(pages) == 1 else 3
+        return httpx.Response(200, json={"results": [
+            {"id": f"{len(pages)}-{i}", "title": "Java Developer", "company": {"display_name": "Infy"},
+             "location": {"display_name": "Pune, Maharashtra"}, "description": "Java, Spring Boot. " * 5,
+             "redirect_url": "https://adzuna/x", "created": "2026-12-04T08:00:00Z"} for i in range(n)]})
+    s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=4)
+    jobs = fetch_adzuna(s, transport=httpx.MockTransport(handler))
+    assert len(jobs) == 53 and pages == ["1", "2"]  # stops at the first short page
+
+
+def posting(i, desc="Backend Engineer, Python and SQL. Freshers welcome, 0-1 years of experience.", title="Backend Engineer"):
+    return Posting("greenhouse", f"acme:{i}", f"https://x/{i}", title, "Acme", "Pune, India", desc, None)
+
+
+def test_save_inserts_updates_and_closes(db_session):
+    db = db_session()
+    assert save(db, [posting(1), posting(2)], board=("greenhouse", "acme")) == {"new": 2, "updated": 0, "closed": 0}
+    job = db.query(Job).filter_by(source_id="acme:1").one()
+    assert (job.analysis_status, job.experience_label, job.created_by) == ("new", "fresher", None)
+
+    job.analysis_status = "ready"
+    db.commit()
+    counts = save(db, [posting(1, desc="Senior Backend Engineer. 6+ years of experience with Python.")],
+                  board=("greenhouse", "acme"))
+    assert counts == {"new": 0, "updated": 1, "closed": 1}
+    db.expire_all()
+    job = db.query(Job).filter_by(source_id="acme:1").one()
+    assert job.analysis_status == "new" and job.experience_label == "senior"
+    assert db.query(Job).filter_by(source_id="acme:2").one().closed_at is not None
+
+    save(db, [posting(2)], board=("greenhouse", "acme"))  # listed again: reopened
+    db.expire_all()
+    assert db.query(Job).filter_by(source_id="acme:2").one().closed_at is None
+
+
+def test_other_boards_are_not_closed(db_session):
+    db = db_session()
+    save(db, [posting(1)], board=("greenhouse", "acme"))
+    save(db, [], board=("greenhouse", "beta"))
+    db.expire_all()
+    assert db.query(Job).filter_by(source_id="acme:1").one().closed_at is None
+
+
+def test_feed_jobs_listed_for_everyone_and_skills_read_on_open(client, auth, db_session, monkeypatch):
+    calls = []
+    monkeypatch.setattr(llm, "generate", lambda name, schema, text: calls.append(name) or schema.model_validate(
+        {"title": "Backend Engineer", "skills": [{"name": "Python", "importance": "required"}]}))
+    save(db_session(), [posting(1)], board=("greenhouse", "acme"))
+
+    items = client.get("/api/v1/jobs", headers=auth).json()["items"]
+    assert len(items) == 1 and items[0]["analysis_status"] == "new" and items[0]["fit"] is None
+    assert not job_queue.run_one(db_session(), HANDLERS) and calls == []  # listing doesn't spend AI calls
+
+    jid = items[0]["id"]
+    assert client.get(f"/api/v1/jobs/{jid}", headers=auth).json()["analysis_status"] == "pending"
+    job_queue.run_one(db_session(), HANDLERS)
+    job = client.get(f"/api/v1/jobs/{jid}", headers=auth).json()
+    assert job["analysis_status"] == "ready" and calls == ["extract_job"]
+    assert job["editable"] is False
+    assert client.patch(f"/api/v1/jobs/{jid}", json={"title": "x"}, headers=auth).status_code == 404
+
+
+def test_closed_jobs_hidden_from_list_but_open_by_link(client, auth, db_session):
+    db = db_session()
+    save(db, [posting(1)], board=("greenhouse", "acme"))
+    jid = str(db.query(Job).one().id)
+    save(db, [], board=("greenhouse", "acme"))
+    assert client.get("/api/v1/jobs", headers=auth).json()["items"] == []
+    assert client.get(f"/api/v1/jobs/{jid}", headers=auth).json()["closed"] is True
+
+
+def test_source_filter(client, auth, db_session):
+    save(db_session(), [posting(1)], board=("greenhouse", "acme"))
+    client.post("/api/v1/jobs/manual", headers=auth, json={"description": "Data Analyst at Beta. SQL, Excel. 0-1 years. " * 2})
+    names = lambda src: [j["source"] for j in client.get("/api/v1/jobs", params={"source": src}, headers=auth).json()["items"]]
+    assert names("mine") == ["manual"] and names("feed") == ["greenhouse"]
+    assert client.get("/api/v1/jobs", params={"source": "x"}, headers=auth).status_code == 422
+
+
+def test_schedule_once_per_interval(db_session):
+    db = db_session()
+    on = Settings(job_fetch_enabled=True, job_fetch_interval_hours=6)
+    assert schedule_if_due(db, on) is True
+    assert schedule_if_due(db, on) is False
+    assert schedule_if_due(db, Settings(job_fetch_enabled=False)) is False
+    assert db.query(BackgroundJob).filter_by(type="fetch_jobs").count() == 1
+
+
+def test_fetch_all_fans_out(db_session, monkeypatch):
+    monkeypatch.setattr(job_fetcher, "BOARDS", [("lever", "a", "A"), ("greenhouse", "b", "B")])
+    db = db_session()
+    assert job_fetcher.fetch_all_task({}, db) == {"boards": 2, "adzuna": False}
+    assert sorted(j.payload["token"] for j in db.query(BackgroundJob).filter_by(type="fetch_board")) == ["a", "b"]
+
+
+@pytest.mark.parametrize("loc,ok", [("Bengaluru, Karnataka", True), ("Remote - India", True), ("Gurugram", True),
+                                    ("Remote", False), ("Indianapolis, IN", False), ("San Francisco", False)])
+def test_india_filter(loc, ok):
+    assert job_fetcher.in_india(loc) is ok
+
+
+def test_internship_filter(client, auth, db_session):
+    save(db_session(), [posting(1, title="Backend Intern"), posting(2, title="Backend Engineer")], board=("greenhouse", "acme"))
+    items = client.get("/api/v1/jobs", params={"internship": "true"}, headers=auth).json()["items"]
+    assert [j["title"] for j in items] == ["Backend Intern"]

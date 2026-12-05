@@ -4,6 +4,19 @@ import { Link, useSearchParams } from "react-router-dom";
 import { listJobs } from "../api/jobs.js";
 import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
 
+const SOURCES = [["", "All jobs"], ["mine", "Added by me"]];
+const SOURCE_NAMES = { greenhouse: "company careers page", lever: "company careers page", ashby: "company careers page", adzuna: "Adzuna" };
+
+function ago(iso) {
+  if (!iso) return null;
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (days < 1) return "Posted today";
+  if (days === 1) return "Posted yesterday";
+  if (days < 30) return `Posted ${days} days ago`;
+  const months = Math.floor(days / 30);
+  return `Posted ${months} month${months > 1 ? "s" : ""} ago`;
+}
+
 const LEVELS = [["", "All levels"], ["fresher", "Fresher"], ["junior", "Junior"], ["mid", "Mid"], ["senior", "Senior"]];
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
 
@@ -12,18 +25,20 @@ export default function Jobs() {
   const q = params.get("q") ?? "";
   const location = params.get("location") ?? "";
   const level = params.get("level") ?? "";
+  const source = params.get("source") ?? "";
+  const internship = params.get("internship") === "true";
   const page = Number(params.get("page") ?? 1);
   const [draft, setDraft] = useState({ q, location });
   useEffect(() => setDraft({ q, location }), [q, location]);
 
   const update = (patch) => {
-    const next = { q, location, level, ...patch, page: patch.page ?? 1 };
+    const next = { q, location, level, source, internship: internship ? "true" : "", ...patch, page: patch.page ?? 1 };
     setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v !== "" && v !== 1)));
   };
 
   const jobs = useQuery({
-    queryKey: ["jobs", q, location, level, page],
-    queryFn: () => listJobs({ q, location, level, page }),
+    queryKey: ["jobs", q, location, level, source, internship, page],
+    queryFn: () => listJobs({ q, location, level, source, internship: internship || "", page }),
     placeholderData: (prev) => prev,
     // keep polling while any listed job is still being analysed
     refetchInterval: (query) =>
@@ -49,6 +64,14 @@ export default function Jobs() {
           value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
         <button className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">Search</button>
       </form>
+      <div className="mt-5 flex gap-6 border-b border-slate-200 text-sm">
+        {SOURCES.map(([value, label]) => (
+          <button key={value} onClick={() => update({ source: value })}
+            className={`-mb-px border-b-2 pb-2 ${source === value ? "border-indigo-600 font-medium text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {LEVELS.map(([value, label]) => (
           <button key={value} onClick={() => update({ level: value })}
@@ -56,6 +79,11 @@ export default function Jobs() {
             {label}
           </button>
         ))}
+        <span className="mx-1 w-px bg-slate-200" />
+        <button onClick={() => update({ internship: internship ? "" : "true" })}
+          className={`rounded-full px-3 py-1 text-sm ${internship ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+          Internships
+        </button>
       </div>
 
       <div className="mt-6 space-y-3">
@@ -93,7 +121,10 @@ function JobCard({ job }) {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <LevelBadge level={job.experience_label} min={job.experience_min_years} max={job.experience_max_years} />
-        {job.source === "manual" && <span className="text-xs text-slate-400">Pasted by you</span>}
+        <span className="text-xs text-slate-400">
+          {[job.source === "manual" ? "Added by you" : SOURCE_NAMES[job.source] && `From ${SOURCE_NAMES[job.source]}`,
+            job.source !== "manual" && ago(job.posted_at)].filter(Boolean).join(" · ")}
+        </span>
         {job.fit_warning && <span className="text-xs text-amber-700">⚠ {job.fit_warning}</span>}
       </div>
     </Link>

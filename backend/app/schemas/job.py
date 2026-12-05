@@ -92,11 +92,13 @@ class JobSummary(BaseModel):
     analysis_status: str
     fit: FitOut | None  # null until skills are extracted
     created_at: datetime
+    posted_at: datetime | None = None
 
 
 class JobDetail(JobSummary):
     description: str
     editable: bool = False  # added by this user, so title/company/city can be fixed
+    closed: bool = False  # no longer listed by its source
     source_url: str | None
     skills: list[JobSkillOut]
 

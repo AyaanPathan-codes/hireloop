@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     # Run the background worker as a thread inside the API (one service = cheapest hosting).
     run_worker_in_api: bool = True
 
+    # Job feed (build step 4b): company boards always; Adzuna only when both keys are set
+    job_fetch_enabled: bool = True
+    job_fetch_interval_hours: float = 6
+    adzuna_app_id: str = ""
+    adzuna_app_key: str = ""
+    adzuna_pages: int = 4  # 50 jobs per page; keep well under the free plan's daily calls
+
     # File storage. Without a service role key, files go to a local folder (dev only).
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "resumes"

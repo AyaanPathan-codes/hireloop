@@ -1,7 +1,8 @@
 """Public company job boards we read (build step 4b). Only India-located jobs are kept.
 
 To add a company: find its board token in the careers URL
-(job-boards.greenhouse.io/<token>, jobs.lever.co/<token>, jobs.ashbyhq.com/<token>) and add a line.
+(job-boards.greenhouse.io/<token>, jobs.lever.co/<token>, jobs.ashbyhq.com/<token>,
+jobs.smartrecruiters.com/<token>) and add a line. Workday sites also need an entry in WORKDAY_SITES.
 Checked 2026-12-05: every board below listed India jobs.
 """
 
@@ -27,4 +28,16 @@ BOARDS: list[tuple[str, str, str]] = [  # (platform, token, company name)
     ("greenhouse", "twilio", "Twilio"),
     ("greenhouse", "airbnb", "Airbnb"),
     ("greenhouse", "coinbase", "Coinbase"),
+    ("smartrecruiters", "BoschGroup", "Bosch"),
+    ("smartrecruiters", "Swiggy", "Swiggy"),
+    ("smartrecruiters", "Experian", "Experian"),
+    ("smartrecruiters", "Freshworks", "Freshworks"),
+    ("smartrecruiters", "WesternDigital", "Western Digital"),
+    ("workday", "salesforce", "Salesforce"),
 ]
+
+# Workday careers sites: token -> (host, site), from the careers URL
+# https://<host>/en-US/<site>. Workday rate-limits hard: add sites one at a time and check them.
+WORKDAY_SITES: dict[str, tuple[str, str]] = {
+    "salesforce": ("salesforce.wd12.myworkdayjobs.com", "External_Career_Site"),
+}

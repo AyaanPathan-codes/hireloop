@@ -7,6 +7,7 @@ LLM costs and rate limits low. Jobs no longer listed by their board get `closed_
 import html
 import logging
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -41,7 +42,7 @@ class Posting:
     title: str | None
     company: str | None
     location: str | None
-    description: str
+    description: str | None  # None: a job we already have; its details were not fetched again
     posted_at: datetime | None
 
 
@@ -106,12 +107,120 @@ def _ashby(client: httpx.Client, token: str, company: str) -> list[Posting]:
     return out
 
 
+SR_MAX_NEW = 300  # detail calls per company per run (first run of a big board fills up over a few runs)
+
+
+def _smartrecruiters(client: httpx.Client, token: str, company: str, known: set[str], pause: float) -> list[Posting]:
+    base = f"https://api.smartrecruiters.com/v1/companies/{token}/postings"
+    out, offset, new = [], 0, 0
+    while True:
+        res = client.get(base, params={"country": "in", "limit": 100, "offset": offset})
+        res.raise_for_status()
+        items = res.json().get("content", [])
+        for j in items:
+            loc = j.get("location") or {}
+            city = ", ".join(x for x in (loc.get("city"), loc.get("region"), "India") if x)
+            sid = f"{token}:{j['id']}"
+            if sid in known or new >= SR_MAX_NEW:
+                if sid in known:
+                    out.append(Posting("smartrecruiters", sid, None, j.get("name"), company, city, None,
+                                       _ts(j.get("releasedDate"))))
+                continue
+            time.sleep(pause)
+            d = client.get(f"{base}/{j['id']}")
+            if d.status_code != 200:
+                continue
+            d = d.json()
+            sections = (d.get("jobAd") or {}).get("sections") or {}
+            text = "\n\n".join(html_to_text((sections.get(k) or {}).get("text") or "")
+                                for k in ("jobDescription", "qualifications", "additionalInformation", "companyDescription"))
+            out.append(Posting("smartrecruiters", sid, d.get("postingUrl") or d.get("applyUrl"), j.get("name"), company,
+                               city, _clean(text), _ts(j.get("releasedDate"))))
+            new += 1
+        offset += len(items)
+        if len(items) < 100 or offset >= res.json().get("totalFound", 0):
+            return out
+
+
+WD_MAX_NEW = 40  # detail calls (not just saved jobs) per company per run: Workday rate-limits hard
+WD_PAUSE = 2.0
+
+
+def _workday_india_query(client: httpx.Client, base: str, headers: dict) -> dict:
+    """Use the site's own country filter when it has one ("India" in a location facet); text search otherwise."""
+    res = client.post(f"{base}/jobs", headers=headers, json={"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""})
+    res.raise_for_status()
+
+    def find(facets):
+        for f in facets or []:
+            for v in f.get("values") or []:
+                if (v.get("descriptor") or "").strip().lower() == "india" and v.get("id"):
+                    return f.get("facetParameter"), v["id"]
+                if v.get("values"):  # nested facet groups
+                    hit = find([{"facetParameter": v.get("facetParameter") or f.get("facetParameter"), "values": v["values"]}])
+                    if hit:
+                        return hit
+        return None
+
+    hit = find(res.json().get("facets"))
+    if hit and hit[0]:
+        return {"appliedFacets": {hit[0]: [hit[1]]}, "searchText": ""}
+    return {"appliedFacets": {}, "searchText": "India"}
+
+
+def _workday(client: httpx.Client, token: str, company: str, known: set[str], pause: float) -> list[Posting]:
+    from app.services.job_sources import WORKDAY_SITES
+
+    host, site = WORKDAY_SITES[token]
+    base = f"https://{host}/wday/cxs/{token}/{site}"
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    query = _workday_india_query(client, base, headers)
+    out, offset, new = [], 0, 0
+    while new < WD_MAX_NEW:
+        res = client.post(f"{base}/jobs", headers=headers, json={**query, "limit": 20, "offset": offset})
+        res.raise_for_status()
+        items = res.json().get("jobPostings") or []
+        for j in items:
+            path = j.get("externalPath") or ""
+            sid = f"{token}:{path.rsplit('/', 1)[-1]}"
+            listed_loc = j.get("locationsText") or ""
+            if sid in known:
+                out.append(Posting("workday", sid, None, j.get("title"), company,
+                                   listed_loc if in_india(listed_loc) else None, None, None))
+                continue
+            if new >= WD_MAX_NEW:
+                break
+            new += 1  # every detail call counts, India or not
+            time.sleep(pause)
+            d = client.get(f"{base}{path}", headers=headers)
+            if d.status_code != 200:
+                continue
+            info = d.json().get("jobPostingInfo") or {}
+            locs = [info.get("location") or ""] + list(info.get("additionalLocations") or [])
+            loc = next((l for l in locs if in_india(l)), None)
+            if loc is None and not in_india(listed_loc):
+                continue
+            out.append(Posting("workday", sid, info.get("externalUrl") or f"https://{host}/en-US/{site}{path}",
+                               info.get("title") or j.get("title"), company, loc or listed_loc,
+                               html_to_text(info.get("jobDescription") or ""), _ts(info.get("startDate"))))
+        offset += len(items)
+        if len(items) < 20:
+            break
+    return out
+
+
 PLATFORMS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby}
+DETAIL_PLATFORMS = {"smartrecruiters": (_smartrecruiters, 0.2), "workday": (_workday, WD_PAUSE)}
+PARTIAL_LISTINGS = {"workday"}  # capped per run: close by age, not by "missing from this run"
 
 
-def fetch_board(platform: str, token: str, company: str,
-                transport: httpx.BaseTransport | None = None) -> list[Posting]:
+def fetch_board(platform: str, token: str, company: str, transport: httpx.BaseTransport | None = None,
+                known: set[str] | None = None, pause: float | None = None) -> list[Posting]:
+    """`known`: source_ids we already have; detail-per-job platforms skip fetching those again."""
     with httpx.Client(timeout=TIMEOUT, headers=HEADERS, transport=transport) as client:
+        if platform in DETAIL_PLATFORMS:
+            fn, default_pause = DETAIL_PLATFORMS[platform]
+            return fn(client, token, company, known or set(), default_pause if pause is None else pause)
         return PLATFORMS[platform](client, token, company)
 
 
@@ -166,8 +275,16 @@ def save(db: Session, postings: list[Posting], board: tuple[str, str] | None = N
     counts = {"new": 0, "updated": 0, "closed": 0}
     seen: set[str] = set()
     for p in postings:
-        desc = (p.description or "")[:MAX_TEXT]
-        if len(desc) < 50 or p.source_id in seen:
+        if p.source_id in seen:
+            continue
+        if p.description is None:  # known job, details not fetched: just mark it as still listed
+            job = db.scalar(select(Job).where(Job.source == p.source, Job.source_id == p.source_id))
+            if job is not None:
+                seen.add(p.source_id)
+                job.fetched_at, job.closed_at = now, None
+            continue
+        desc = p.description[:MAX_TEXT]
+        if len(desc) < 50:
             continue
         seen.add(p.source_id)
         digest = description_hash(desc)
@@ -191,7 +308,11 @@ def save(db: Session, postings: list[Posting], board: tuple[str, str] | None = N
         job.posted_at, job.fetched_at, job.closed_at = p.posted_at, now, None
     db.flush()
 
-    if board is not None:
+    if board is not None and board[0] in PARTIAL_LISTINGS:
+        platform, token = board
+        stale = update(Job).where(Job.source == platform, Job.source_id.like(f"{token}:%"),
+                                  Job.closed_at.is_(None), Job.fetched_at < now - ADZUNA_CLOSE_AFTER)
+    elif board is not None:
         platform, token = board
         stale = update(Job).where(Job.source == platform, Job.source_id.like(f"{token}:%"),
                                   Job.closed_at.is_(None), Job.source_id.not_in(seen or {""}))
@@ -238,7 +359,11 @@ def adzuna_calls_this_month(db: Session) -> int:
 
 
 def fetch_board_task(payload: dict, db: Session) -> dict:
-    postings = fetch_board(payload["platform"], payload["token"], payload["company"])
+    platform, token = payload["platform"], payload["token"]
+    known = None
+    if platform in DETAIL_PLATFORMS:
+        known = set(db.scalars(select(Job.source_id).where(Job.source == platform, Job.source_id.like(f"{token}:%"))))
+    postings = fetch_board(platform, token, payload["company"], known=known)
     counts = save(db, postings, board=(payload["platform"], payload["token"]))
     log.info("fetched %s/%s: %s", payload["platform"], payload["token"], counts)
     return counts

@@ -1,4 +1,6 @@
 """Step 4b: job feed from company boards and Adzuna; India filter, updates, closing, lazy skill reading."""
+import json
+
 import httpx
 import pytest
 
@@ -193,3 +195,68 @@ def test_internship_filter(client, auth, db_session):
     save(db_session(), [posting(1, title="Backend Intern"), posting(2, title="Backend Engineer")], board=("greenhouse", "acme"))
     items = client.get("/api/v1/jobs", params={"internship": "true"}, headers=auth).json()["items"]
     assert [j["title"] for j in items] == ["Backend Intern"]
+
+
+def test_smartrecruiters_fetches_details_only_for_new_jobs():
+    hits = []
+
+    def handler(req):
+        hits.append(req.url.path)
+        if req.url.path.endswith("/postings"):
+            return httpx.Response(200, json={"totalFound": 2, "content": [
+                {"id": "1", "name": "Graduate Engineer Trainee", "location": {"city": "Bengaluru"}, "releasedDate": "2026-12-03T00:00:00Z"},
+                {"id": "2", "name": "Data Analyst", "location": {"city": "Pune"}}]})
+        return httpx.Response(200, json={"postingUrl": "https://jobs.sr/2", "jobAd": {"sections": {
+            "jobDescription": {"text": "<p>Analyse data with SQL and Python. Freshers welcome.</p>"}}}})
+    jobs = fetch_board("smartrecruiters", "Acme", "Acme", transport=httpx.MockTransport(handler),
+                       known={"Acme:1"}, pause=0)
+    assert [(j.source_id, j.description is None) for j in jobs] == [("Acme:1", True), ("Acme:2", False)]
+    assert hits == ["/v1/companies/Acme/postings", "/v1/companies/Acme/postings/2"]
+    assert jobs[1].location == "Pune, India" and "SQL and Python" in jobs[1].description
+
+
+def test_workday_keeps_india_and_caps_detail_calls(monkeypatch):
+    from app.services import job_sources
+    monkeypatch.setitem(job_sources.WORKDAY_SITES, "acme", ("acme.wd1.myworkdayjobs.com", "Ext"))
+    monkeypatch.setattr(job_fetcher, "WD_MAX_NEW", 2)
+
+    def handler(req):
+        if req.method == "POST" and json.loads(req.content)["limit"] == 1:  # facet lookup
+            return httpx.Response(200, json={"facets": [{"facetParameter": "locations", "values": [
+                {"descriptor": "Locations in India", "values": [{"descriptor": "India", "id": "in123"}]}]}]})
+        if req.method == "POST":
+            assert json.loads(req.content)["appliedFacets"] == {"locations": ["in123"]}
+            return httpx.Response(200, json={"total": 3, "jobPostings": [
+                {"title": f"SWE {i}", "externalPath": f"/job/x/SWE_{i}", "locationsText": "2 Locations"} for i in range(3)]})
+        i = req.url.path.rsplit("_", 1)[-1]
+        loc = "India - Hyderabad" if i == "0" else "USA - Austin"
+        return httpx.Response(200, json={"jobPostingInfo": {"title": f"SWE {i}", "location": loc,
+                                                            "jobDescription": "<p>Build things. " * 10 + "</p>"}})
+    jobs = fetch_board("workday", "acme", "Acme", transport=httpx.MockTransport(handler), pause=0)
+    assert [(j.title, j.location) for j in jobs] == [("SWE 0", "India - Hyderabad")]  # SWE 1 not India but counts; cap stops SWE 2
+
+
+def test_known_job_is_kept_open_without_refetching(db_session):
+    db = db_session()
+    save(db, [Posting("smartrecruiters", "Acme:1", "u", "T", "Acme", "Pune, India", "Data analyst role. " * 5, None)],
+         board=("smartrecruiters", "Acme"))
+    counts = save(db, [Posting("smartrecruiters", "Acme:1", None, "T", "Acme", "Pune, India", None, None)],
+                  board=("smartrecruiters", "Acme"))
+    assert counts == {"new": 0, "updated": 0, "closed": 0}
+    assert db.query(Job).one().description.startswith("Data analyst")
+
+
+def test_city_and_freshness_filters(client, auth, db_session):
+    from datetime import datetime, timedelta, timezone
+    db = db_session()
+    now = datetime.now(timezone.utc)
+    save(db, [Posting("greenhouse", "a:1", "u", "SDE", "A", "Bangalore, Karnataka", "Backend role, Python. " * 4, now - timedelta(days=1)),
+              Posting("greenhouse", "a:2", "u", "SDE", "A", "Gurugram, Haryana", "Backend role, Java. " * 4, now - timedelta(days=10)),
+              Posting("greenhouse", "a:3", "u", "SDE", "A", "Pune, India", "Backend role, Go. " * 4, now - timedelta(days=40))],
+         board=("greenhouse", "a"))
+    locs = lambda **p: sorted(j["location"] for j in client.get("/api/v1/jobs", params=p, headers=auth).json()["items"])
+    assert locs(city="bengaluru") == ["Bangalore, Karnataka"]
+    assert locs(city="delhi-ncr") == ["Gurugram, Haryana"]
+    assert locs(posted_within=7) == ["Bangalore, Karnataka"]
+    assert locs(posted_within=30) == ["Bangalore, Karnataka", "Gurugram, Haryana"]
+    assert client.get("/api/v1/jobs", params={"posted_within": 500}, headers=auth).status_code == 422

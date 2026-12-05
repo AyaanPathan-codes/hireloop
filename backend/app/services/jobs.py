@@ -4,6 +4,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Select, func, literal_column, or_, select
 from sqlalchemy.orm import Session
@@ -16,6 +17,15 @@ from app.services.skills import clean_list, normalize
 
 log = logging.getLogger("hireloop.jobs")
 PAGE_SIZE = 20
+# City filter: one choice matches every spelling used in job posts.
+CITIES = {
+    "bengaluru": ["bengaluru", "bangalore"], "hyderabad": ["hyderabad", "secunderabad"], "pune": ["pune"],
+    "delhi-ncr": ["delhi", "noida", "gurgaon", "gurugram", "ghaziabad", "faridabad"],
+    "mumbai": ["mumbai", "thane", "navi mumbai"], "chennai": ["chennai"], "kolkata": ["kolkata"],
+    "ahmedabad": ["ahmedabad", "gandhinagar"], "kochi": ["kochi", "cochin", "trivandrum", "thiruvananthapuram"],
+    "jaipur": ["jaipur"], "chandigarh": ["chandigarh", "mohali"], "coimbatore": ["coimbatore"],
+    "remote": ["remote", "work from home", "wfh"],
+}
 LEVELS = ("fresher", "junior", "mid", "senior", "unknown")
 
 
@@ -281,7 +291,8 @@ def get_detail(db: Session, user: User, job_id: uuid.UUID) -> JobDetail | None:
 
 
 def search(db: Session, user: User, q: str | None, location: str | None, level: str | None,
-           page: int, source: str | None = None, internship: bool = False) -> JobPage:
+           page: int, source: str | None = None, internship: bool = False, city: str | None = None,
+           posted_within: int | None = None) -> JobPage:
     stmt = _visible(user.id).where(Job.closed_at.is_(None))
     if source == "mine":
         stmt = stmt.where(Job.created_by == user.id)
@@ -296,6 +307,11 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
             stmt = stmt.where(Job.title.ilike("%intern%"))
     if location:
         stmt = stmt.where(Job.location.ilike(f"%{location.strip()[:100]}%"))
+    if city in CITIES:
+        stmt = stmt.where(or_(*[Job.location.ilike(f"%{name}%") for name in CITIES[city]]))
+    if posted_within:
+        since = datetime.now(timezone.utc) - timedelta(days=posted_within)
+        stmt = stmt.where(func.coalesce(Job.posted_at, Job.created_at) >= since)
     q = (q or "").strip()[:200]
     newest = func.coalesce(Job.posted_at, Job.created_at).desc()
     if q and db.bind.dialect.name == "postgresql":

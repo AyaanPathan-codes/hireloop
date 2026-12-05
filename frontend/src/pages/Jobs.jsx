@@ -4,8 +4,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { listJobs } from "../api/jobs.js";
 import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
 
+const CITIES = [["", "All cities"], ["bengaluru", "Bengaluru"], ["hyderabad", "Hyderabad"], ["pune", "Pune"],
+  ["delhi-ncr", "Delhi NCR"], ["mumbai", "Mumbai"], ["chennai", "Chennai"], ["kolkata", "Kolkata"],
+  ["ahmedabad", "Ahmedabad"], ["kochi", "Kochi / Trivandrum"], ["jaipur", "Jaipur"], ["chandigarh", "Chandigarh"],
+  ["coimbatore", "Coimbatore"], ["remote", "Remote"]];
+const POSTED = [["", "Any time"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["30", "Last 30 days"]];
 const SOURCES = [["", "All jobs"], ["mine", "Added by me"]];
-const SOURCE_NAMES = { greenhouse: "company careers page", lever: "company careers page", ashby: "company careers page", adzuna: "Adzuna" };
+const SOURCE_NAMES = { greenhouse: "company careers page", lever: "company careers page", ashby: "company careers page", smartrecruiters: "company careers page", workday: "company careers page", adzuna: "Adzuna" };
 
 function ago(iso) {
   if (!iso) return null;
@@ -27,18 +32,21 @@ export default function Jobs() {
   const level = params.get("level") ?? "";
   const source = params.get("source") ?? "";
   const internship = params.get("internship") === "true";
+  const city = params.get("city") ?? "";
+  const posted = params.get("posted_within") ?? "";
   const page = Number(params.get("page") ?? 1);
   const [draft, setDraft] = useState({ q, location });
   useEffect(() => setDraft({ q, location }), [q, location]);
 
   const update = (patch) => {
-    const next = { q, location, level, source, internship: internship ? "true" : "", ...patch, page: patch.page ?? 1 };
+    const next = { q, location, level, source, city, posted_within: posted, internship: internship ? "true" : "",
+      ...patch, page: patch.page ?? 1 };
     setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v !== "" && v !== 1)));
   };
 
   const jobs = useQuery({
-    queryKey: ["jobs", q, location, level, source, internship, page],
-    queryFn: () => listJobs({ q, location, level, source, internship: internship || "", page }),
+    queryKey: ["jobs", q, location, level, source, internship, city, posted, page],
+    queryFn: () => listJobs({ q, location, level, source, internship: internship || "", city, posted_within: posted, page }),
     placeholderData: (prev) => prev,
     // keep polling while any listed job is still being analysed
     refetchInterval: (query) =>
@@ -60,8 +68,14 @@ export default function Jobs() {
       <form className="mt-6 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); update(draft); }}>
         <input className={`${input} min-w-[14rem] flex-1`} placeholder="Search title, company or skills"
           value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
-        <input className={`${input} w-40`} placeholder="City"
-          value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
+        <select className={`${input} w-44 bg-white`} value={city} onChange={(e) => update({ city: e.target.value })}
+          aria-label="City">
+          {CITIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+        <select className={`${input} w-40 bg-white`} value={posted} onChange={(e) => update({ posted_within: e.target.value })}
+          aria-label="Posted">
+          {POSTED.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
         <button className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">Search</button>
       </form>
       <div className="mt-5 flex gap-6 border-b border-slate-200 text-sm">
@@ -91,7 +105,7 @@ export default function Jobs() {
         {jobs.isError && <p className="text-sm text-red-600">{jobs.error.message}</p>}
         {jobs.data?.items.length === 0 && (
           <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-            {q || location || level ? "No jobs match these filters." : "No jobs yet. Add a job link or paste a description to see how well you match."}
+            {q || location || level || city || posted || internship ? "No jobs match these filters." : "No jobs yet. Add a job link or paste a description to see how well you match."}
           </div>
         )}
         {jobs.data?.items.map((j) => <JobCard key={j.id} job={j} />)}

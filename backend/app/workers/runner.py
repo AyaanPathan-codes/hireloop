@@ -7,18 +7,30 @@ Several workers can run at once: jobs are claimed with SKIP LOCKED.
 """
 import logging
 import threading
+import time
 
 from app.core.db import SessionLocal
+from app.services.job_fetcher import schedule_if_due
 from app.services.job_queue import run_one
 from app.workers.tasks import HANDLERS
 
 log = logging.getLogger("hireloop.worker")
 IDLE_SLEEP_SECONDS = 2
+SCHEDULE_CHECK_SECONDS = 300  # how often to check whether a job fetch is due
 
 
 def run_forever(stop: threading.Event) -> None:
     log.info("worker started, handling: %s", ", ".join(HANDLERS))
+    next_schedule_check = 0.0
     while not stop.is_set():
+        if time.monotonic() >= next_schedule_check:
+            next_schedule_check = time.monotonic() + SCHEDULE_CHECK_SECONDS
+            try:
+                with SessionLocal() as db:
+                    if schedule_if_due(db):
+                        log.info("job feed fetch queued")
+            except Exception:  # noqa: BLE001  (scheduling problems must not kill the worker)
+                log.exception("job feed scheduling error")
         try:
             with SessionLocal() as db:
                 worked = run_one(db, HANDLERS)

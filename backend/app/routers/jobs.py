@@ -16,9 +16,13 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 @router.get("", response_model=JobPage)
 def list_jobs(q: str | None = None, location: str | None = None, level: str | None = None,
+              source: str | None = Query(default=None, pattern="^(mine|feed)$"), internship: bool = False,
+              city: str | None = Query(default=None, max_length=30),
+              posted_within: int | None = Query(default=None, ge=1, le=90),
               page: int = Query(default=1, ge=1, le=500),
               user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return svc.search(db, ensure_user(db, user.id, user.email), q, location, level, page)
+    return svc.search(db, ensure_user(db, user.id, user.email), q, location, level, page, source, internship,
+                      city, posted_within)
 
 
 @router.post("/manual", response_model=JobDetail, status_code=201)

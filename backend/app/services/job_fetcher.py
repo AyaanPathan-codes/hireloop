@@ -28,7 +28,9 @@ INDIA = re.compile(
     r"\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|chennai|delhi|gurgaon|gurugram|noida|kolkata|"
     r"ahmedabad|jaipur|kochi|chandigarh|indore|coimbatore|thiruvananthapuram|trivandrum|mysuru|mysore|"
     r"nagpur|bhubaneswar|vadodara|surat|lucknow|goa)\b", re.I)
-ADZUNA_CLOSE_AFTER = timedelta(days=21)  # Adzuna search results are not a full list: close by age
+ADZUNA_CLOSE_AFTER = timedelta(days=21)
+# Newest IT jobs are mostly senior: a second search pulls entry-level ones for our users.
+ADZUNA_SEARCHES = [{}, {"what_or": "fresher freshers intern internship trainee graduate"}]  # Adzuna search results are not a full list: close by age
 
 
 @dataclass
@@ -117,20 +119,21 @@ def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = Non
     """IT jobs in India from the last week. Adzuna gives a snippet of the description, not all of it."""
     out = []
     with httpx.Client(timeout=TIMEOUT, headers=HEADERS, transport=transport) as client:
-        for page in range(1, settings.adzuna_pages + 1):
-            res = client.get(f"https://api.adzuna.com/v1/api/jobs/in/search/{page}", params={
-                "app_id": settings.adzuna_app_id, "app_key": settings.adzuna_app_key,
-                "results_per_page": 50, "category": "it-jobs", "max_days_old": 7, "sort_by": "date",
-            })
-            res.raise_for_status()
-            results = res.json().get("results", [])
-            for j in results:
-                out.append(Posting("adzuna", str(j["id"]), j.get("redirect_url"), j.get("title"),
-                                   (j.get("company") or {}).get("display_name"),
-                                   (j.get("location") or {}).get("display_name"),
-                                   html_to_text(j.get("description") or ""), _ts(j.get("created"))))
-            if len(results) < 50:
-                break
+        for extra in ADZUNA_SEARCHES:
+            for page in range(1, settings.adzuna_pages + 1):
+                res = client.get(f"https://api.adzuna.com/v1/api/jobs/in/search/{page}", params={
+                    "app_id": settings.adzuna_app_id, "app_key": settings.adzuna_app_key,
+                    "results_per_page": 50, "category": "it-jobs", "max_days_old": 7, "sort_by": "date", **extra,
+                })
+                res.raise_for_status()
+                results = res.json().get("results", [])
+                for j in results:
+                    out.append(Posting("adzuna", str(j["id"]), j.get("redirect_url"), j.get("title"),
+                                       (j.get("company") or {}).get("display_name"),
+                                       (j.get("location") or {}).get("display_name"),
+                                       html_to_text(j.get("description") or ""), _ts(j.get("created"))))
+                if len(results) < 50:
+                    break
     return out
 
 

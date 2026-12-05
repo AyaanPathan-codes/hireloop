@@ -44,7 +44,7 @@ def test_lever_and_ashby():
     assert [(j.title, j.location) for j in jobs] == [("ML Engineer", "Bengaluru")]
 
 
-def test_adzuna_pages():
+def test_adzuna_pages(monkeypatch):
     pages = []
 
     def handler(req):
@@ -55,6 +55,7 @@ def test_adzuna_pages():
              "location": {"display_name": "Pune, Maharashtra"}, "description": "Java, Spring Boot. " * 5,
              "redirect_url": "https://adzuna/x", "created": "2026-12-04T08:00:00Z"} for i in range(n)]})
     s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=4)
+    monkeypatch.setattr(job_fetcher, "ADZUNA_SEARCHES", [{}])
     jobs = fetch_adzuna(s, transport=httpx.MockTransport(handler))
     assert len(jobs) == 53 and pages == ["1", "2"]  # stops at the first short page
 

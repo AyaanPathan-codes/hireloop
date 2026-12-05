@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJob, updateJob } from "../api/jobs.js";
 import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
+import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -14,12 +15,14 @@ export default function JobDetail() {
   });
   const j = job.data;
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(null); // skills shown in the ask-first dialog
 
   if (job.isError) return <main className="mx-auto max-w-4xl px-4 py-8 text-red-600">{job.error.message}</main>;
   if (!j) return <main className="mx-auto max-w-4xl px-4 py-8 text-slate-500">Loading...</main>;
 
   const required = groupAlternatives(j.skills.filter((s) => s.importance === "required"));
   const nice = j.skills.filter((s) => s.importance === "nice_to_have");
+  const toConfirm = j.skills.filter((s) => s.status === "ask");
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
@@ -84,11 +87,19 @@ export default function JobDetail() {
                 {j.fit.reasons.map((r) => <li key={r}>{r}</li>)}
               </ul>
               <MatchingNote state={j.fit.matching} />
-              {j.fit.ask.length > 0 && (
-                <p className="mt-2 text-sm text-amber-700">
-                  To confirm: {j.fit.ask.join(", ")}. You may know these from your projects; we'll ask before
-                  they go on a resume.
-                </p>
+              {toConfirm.length > 0 && (
+                <div className="mt-3 rounded-lg bg-amber-50 p-3">
+                  <p className="text-sm text-amber-800">
+                    You may know {toConfirm.length === 1 ? toConfirm[0].name : `${toConfirm.length} more skills`} from
+                    your profile. Confirm before {toConfirm.length === 1 ? "it goes" : "they go"} on a resume.
+                  </p>
+                  <button
+                    onClick={() => setAsking(toConfirm)}
+                    className="mt-2 rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+                  >
+                    Confirm {toConfirm.length === 1 ? "skill" : `${toConfirm.length} skills`}
+                  </button>
+                </div>
               )}
               {j.fit.missing.length > 0 && (
                 <Link to="/profile" className="mt-3 inline-block text-sm text-indigo-600 hover:underline">
@@ -98,11 +109,12 @@ export default function JobDetail() {
             </div>
           )}
           {required.length > 0 && (
-            <SkillList title="Required skills" groups={required} />
+            <SkillList title="Required skills" groups={required} onAsk={(s) => setAsking([s])} />
           )}
-          {nice.length > 0 && <SkillList title="Good to have" groups={nice.map((s) => [s])} />}
+          {nice.length > 0 && <SkillList title="Good to have" groups={nice.map((s) => [s])} onAsk={(s) => setAsking([s])} />}
         </aside>
       </div>
+      {asking && <SkillCheckDialog skills={asking} jobId={j.id} onClose={() => setAsking(null)} />}
     </main>
   );
 }
@@ -164,7 +176,7 @@ function groupAlternatives(skills) {
   return [...groups.values()];
 }
 
-function SkillList({ title, groups }) {
+function SkillList({ title, groups, onAsk }) {
   return (
     <div className="rounded-xl border border-slate-200 p-4">
       <h2 className="mb-2 font-medium text-slate-900">{title}</h2>
@@ -182,10 +194,15 @@ function SkillList({ title, groups }) {
                       <span className={s === best && s.status === "have" ? "font-medium" : ""}>{s.name}</span></span>
                   ))}
                 </span>
-                {best.evidence && best.status !== "gap" && (
+                {best.evidence && (
                   <span className="block truncate text-xs text-slate-400" title={best.evidence}>
                     {best.status === "ask" ? "Maybe: " : ""}{best.evidence}
                   </span>
+                )}
+                {best.status === "ask" && (
+                  <button onClick={() => onAsk(best)} className="text-xs font-medium text-amber-700 hover:underline">
+                    Have you used it?
+                  </button>
                 )}
               </span>
             </li>

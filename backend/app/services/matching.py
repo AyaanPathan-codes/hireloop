@@ -29,7 +29,7 @@ def key(name: str) -> str:
 
 @dataclass
 class Evidence:
-    via: str  # skills | coursework | certification | project | experience | position | achievement | ai
+    via: str  # skills | confirmed | coursework | certification | project | experience | position | achievement | ai
     detail: str | None = None  # "Coursework: OOPs", "Project: Hireloop"
 
     def text(self) -> str:
@@ -62,16 +62,22 @@ def _clip(s: str | None, n: int = 300) -> str:
     return (s or "").strip()[:n]
 
 
-def build_profile(p: ProfileOut) -> MatchProfile:
+def build_profile(p: ProfileOut, confirmed: dict[str, str] | None = None) -> MatchProfile:
+    """`confirmed`: {matching key: where they used it} from the user's yes answers. They count as
+    evidence but stay out of `payload`/`digest`, so answering a question doesn't redo every AI check."""
     m = MatchProfile()
+    confirmed = confirmed or {}
 
     def add(k: str, ev: Evidence) -> None:
         if k and k not in m.evidence:
             m.evidence[k] = ev
 
     # Explicit lists first (strongest evidence), then free text.
-    for s in p.skills:
+    resume_skills = [s for s in p.skills if key(s) not in confirmed]
+    for s in resume_skills:
         add(key(s), Evidence("skills", None))
+    for k, where in confirmed.items():
+        add(k, Evidence("confirmed", f"You confirmed: {where}" if where else "You confirmed it"))
     for c in p.coursework:
         add(key(c), Evidence("coursework", f"Coursework: {c}"))
     for c in p.certifications:
@@ -99,7 +105,7 @@ def build_profile(p: ProfileOut) -> MatchProfile:
             add(key(implied), ev)
 
     m.payload = {
-        "skills": p.skills[:100],
+        "skills": resume_skills[:100],
         "coursework": p.coursework[:30],
         "certifications": [c.name for c in p.certifications][:20],
         "projects": [{"name": pr.name, "description": _clip(pr.description),

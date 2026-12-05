@@ -25,7 +25,7 @@ MAX_OUTPUT_TOKENS = {"extract_job": 3000, "match_skills": 3000}
 PROMPT_VERSIONS = {
     "parse_resume": "v3",
     "extract_job": "v3",
-    "match_skills": "v1",
+    "match_skills": "v2",
 }
 
 T = TypeVar("T", bound=BaseModel)

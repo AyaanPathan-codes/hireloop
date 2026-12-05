@@ -1,5 +1,6 @@
 """Step 4b: job feed from company boards and Adzuna; India filter, updates, closing, lazy skill reading."""
 import json
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -60,6 +61,16 @@ def test_adzuna_pages(monkeypatch):
     monkeypatch.setattr(job_fetcher, "ADZUNA_SEARCHES", [{}])
     run = fetch_adzuna(s, transport=httpx.MockTransport(handler))
     assert len(run.postings) == 53 and pages == ["1", "2"] and run.calls == 2  # stops at the first short page
+    assert run.postings[0].posted_at == datetime(2026, 12, 4, 2, 30, tzinfo=timezone.utc)  # "08:00Z" is IST
+
+
+def test_posted_date_never_in_the_future(db_session):
+    db = db_session()
+    later = datetime.now(timezone.utc) + timedelta(hours=5)
+    save(db, [Posting("greenhouse", "acme:9", "https://x/9", "SDE", "Acme", "Pune, India", "Java. " * 20, later)],
+         board=("greenhouse", "acme"))
+    job = db.query(Job).filter_by(source_id="acme:9").one()
+    assert job.posted_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
 
 
 def full_page(req):
@@ -260,3 +271,20 @@ def test_city_and_freshness_filters(client, auth, db_session):
     assert locs(posted_within=7) == ["Bangalore, Karnataka"]
     assert locs(posted_within=30) == ["Bangalore, Karnataka", "Gurugram, Haryana"]
     assert client.get("/api/v1/jobs", params={"posted_within": 500}, headers=auth).status_code == 422
+
+
+def test_adzuna_ranked_lower_and_hidden_when_a_board_has_the_same_job(client, auth, db_session):
+    db = db_session()
+    now = datetime.now(timezone.utc)
+    desc = "Java developer, 0-1 years. Spring Boot and SQL. " * 3
+    save(db, [Posting("adzuna", "a1", "https://adzuna/1", "Backend Intern", "Acme", "Pune, India", desc, now),
+              Posting("adzuna", "a2", "https://adzuna/2", "Java Developer", "Zebra", "Pune, India", desc, now)])
+    save(db, [Posting("greenhouse", "beta:1", "https://x/1", "SDE 1", "Beta", "Pune, India", desc,
+                      now - timedelta(days=1)),
+              Posting("greenhouse", "zebra:1", "https://x/2", "Java developer", "ZEBRA", "Pune, India", desc,
+                      now - timedelta(days=5))], board=("greenhouse", "beta"))
+    page = client.get("/api/v1/jobs", headers=auth).json()
+    got = [(j["source"], j["company"]) for j in page["items"]]
+    # Adzuna "today" ranks below the board job from yesterday; Zebra's Adzuna copy is hidden
+    assert got == [("greenhouse", "Beta"), ("adzuna", "Acme"), ("greenhouse", "ZEBRA")]
+    assert page["total"] == 3

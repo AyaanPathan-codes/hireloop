@@ -33,6 +33,7 @@ IMPLIES = {
     "react": {"javascript"}, "node": {"javascript"}, "express": {"javascript", "node"}, "next": {"react", "javascript"},
     "angular": {"typescript"}, "vue": {"javascript"}, "typescript": {"javascript"},
     "github": {"git"}, "gitlab": {"git"},
+    "redis": {"nosql"}, "mongodb": {"nosql"}, "cassandra": {"nosql"}, "dynamodb": {"nosql"},
     "pytorch": {"python", "deeplearning", "machinelearning"}, "tensorflow": {"python", "deeplearning", "machinelearning"},
     "scikitlearn": {"python", "machinelearning"}, "deeplearning": {"machinelearning"},
     "amazonwebservices": {"cloud"}, "azure": {"cloud"}, "googlecloud": {"cloud"},

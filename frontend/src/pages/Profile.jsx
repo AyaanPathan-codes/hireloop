@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useProfile, useSaveProfile } from "../hooks/useProfile.js";
 import LinkCheck from "../components/LinkCheck.jsx";
+import SkillAnswers from "../components/SkillAnswers.jsx";
 import {
   AchievementsSection, CertificationsSection, CourseworkSection, PositionsSection, SkillsSection,
   extrasToForm, extrasToPayload,
@@ -347,6 +348,7 @@ function ProfileForm({ profile }) {
         <EducationSection items={form.education} onChange={setList("education")} />
         <ExperienceSection items={form.experiences} onChange={setList("experiences")} />
         <SkillsSection skills={form.skills} onChange={setList("skills")} />
+        <SkillAnswers skills={form.skills} onSkillsChange={setList("skills")} />
         <ProjectsSection items={form.projects} onChange={setList("projects")} />
         <CertificationsSection items={form.certifications} onChange={setList("certifications")} />
         <AchievementsSection items={form.achievements} onChange={setList("achievements")} />

@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from app.schemas.profile import ProfileOut
+from app.services.llm import PROMPT_VERSIONS
 from app.services.skills import IMPLIES, normalize
 
 HAVE, ASK, GAP = "have", "ask", "gap"
@@ -115,5 +116,6 @@ def build_profile(p: ProfileOut, confirmed: dict[str, str] | None = None) -> Mat
         "positions": [{"role": x.role, "organization": x.organization, "description": _clip(x.description)}
                       for x in p.positions[:10]],
     }
-    m.digest = hashlib.sha256(json.dumps(m.payload, sort_keys=True).encode()).hexdigest()
+    # The prompt version is part of the hash: a better prompt redoes old checks on the next open.
+    m.digest = hashlib.sha256(json.dumps([m.payload, PROMPT_VERSIONS["match_skills"]], sort_keys=True).encode()).hexdigest()
     return m

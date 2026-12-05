@@ -94,6 +94,32 @@ def test_change_of_mind(client, auth):
     client.post(CONFIRM, json={"skill": "Docker", "decision": "declined"}, headers=auth)
     r = client.post(CONFIRM, json={"skill": "Docker", "decision": "confirmed", "evidence": "Internship at Acme"},
                     headers=auth)
-    assert r.json() == {"skill": "Docker", "source": "confirmed", "evidence": "Internship at Acme"}
+    assert {k: r.json()[k] for k in ("skill", "source", "evidence")} == {"skill": "Docker", "source": "confirmed", "evidence": "Internship at Acme"}
     r = client.post(CONFIRM, json={"skill": "Docker", "decision": "declined"}, headers=auth)
-    assert r.json() == {"skill": "Docker", "source": "declined", "evidence": None}
+    assert {k: r.json()[k] for k in ("skill", "source", "evidence")} == {"skill": "Docker", "source": "declined", "evidence": None}
+
+
+def test_list_change_and_undo_answers(client, auth, make_token):
+    client.put("/api/v1/profile", json={**PROFILE, "skills": ["PostgreSQL"]}, headers=auth)
+    client.post(CONFIRM, json={"skill": "Jest", "decision": "confirmed", "evidence": "Project: Hireloop"}, headers=auth)
+    client.post(CONFIRM, json={"skill": "GCP", "decision": "declined"}, headers=auth)
+    answers = client.get("/api/v1/skills/answers", headers=auth).json()
+    assert [(a["skill"], a["source"]) for a in answers] == [("Jest", "confirmed"), ("GCP", "declined")]
+
+    # someone else can't see or delete them
+    other = {"Authorization": f"Bearer {make_token(sub='99999999-2222-3333-4444-555555555555')}"}
+    assert client.get("/api/v1/skills/answers", headers=other).json() == []
+    jest = answers[0]["skill_id"]
+    assert client.delete(f"/api/v1/skills/answers/{jest}", headers=other).status_code == 404
+
+    # change: yes -> no
+    client.post(CONFIRM, json={"skill": "Jest", "decision": "declined"}, headers=auth)
+    assert "Jest" not in client.get("/api/v1/profile", headers=auth).json()["skills"]
+
+    # undo: the question can be asked again; profile skills can't be removed this way
+    assert client.delete(f"/api/v1/skills/answers/{jest}", headers=auth).status_code == 204
+    assert [a["skill"] for a in client.get("/api/v1/skills/answers", headers=auth).json()] == ["GCP"]
+    assert client.delete(f"/api/v1/skills/answers/{jest}", headers=auth).status_code == 404
+    pg = client.post(CONFIRM, json={"skill": "PostgreSQL", "decision": "declined"}, headers=auth).json()
+    assert client.delete(f"/api/v1/skills/answers/{pg['skill_id']}", headers=auth).status_code == 404
+    assert "PostgreSQL" in client.get("/api/v1/profile", headers=auth).json()["skills"]

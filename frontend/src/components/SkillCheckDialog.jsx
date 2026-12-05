@@ -20,6 +20,7 @@ export default function SkillCheckDialog({ skills, jobId, onClose }) {
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
       qc.invalidateQueries({ queryKey: ["profile"] });
+      qc.invalidateQueries({ queryKey: ["skill-answers"] });
     }
     onClose();
   };

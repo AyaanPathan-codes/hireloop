@@ -6,8 +6,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Select, func, literal_column, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, case, exists, func, literal_column, or_, select, text
+from sqlalchemy.orm import Session, aliased
 
 from app.models import Job, JobAnalysis, JobSkill, User
 from app.schemas.job import ExtractedJob, FitOut, JobBasicsIn, SkillMatchResult, JobDetail, JobPage, JobSkillOut, JobSummary, ManualJobIn
@@ -27,6 +27,26 @@ CITIES = {
     "remote": ["remote", "work from home", "wfh"],
 }
 LEVELS = ("fresher", "junior", "mid", "senior", "unknown")
+ADZUNA_DAYS_BEHIND = 2  # Adzuna posts are previews: list them as if 2 days older than full posts
+
+
+def _feed_order(db: Session):
+    """Newest first, with Adzuna jobs ranked as if ADZUNA_DAYS_BEHIND days older."""
+    when = func.coalesce(Job.posted_at, Job.created_at)
+    if db.bind.dialect.name == "postgresql":
+        older = when - text(f"interval '{ADZUNA_DAYS_BEHIND} days'")
+    else:  # SQLite (tests)
+        older = func.datetime(when, f"-{ADZUNA_DAYS_BEHIND} days")
+        when = func.datetime(when)
+    return case((Job.source == "adzuna", older), else_=when).desc()
+
+
+def _not_duplicate_of_full_post():
+    """Hide an Adzuna job when a company board lists the same job (same company and title)."""
+    full = aliased(Job)
+    return or_(Job.source != "adzuna", ~exists().where(
+        full.source.not_in(("adzuna", "manual")), full.closed_at.is_(None),
+        func.lower(full.company) == func.lower(Job.company), func.lower(full.title) == func.lower(Job.title)))
 
 
 def description_hash(text: str) -> str:
@@ -261,7 +281,9 @@ def _fit(job: Job, ctx: UserContext, matches: dict[uuid.UUID, SkillMatch], state
             groups.setdefault(js.alt_group if js.alt_group is not None else js.skill_id, []).append(
                 (js.skill.name, matching.GAP if status == "checking" else status))
     f = fit.compute(ctx.years, job.experience_min_years, list(groups.values()))
-    return FitOut(label=f.label, reasons=f.reasons, have=f.have, missing=f.missing, ask=f.ask, matching=state)
+    if f.label == fit.UNKNOWN and job.source == "adzuna":  # Adzuna's API shares only the first 500 characters
+        f.reasons = ["Adzuna only shares the start of this post. Open the original post to see what it asks for."]
+    return FitOut(label=f.label, score=f.score, reasons=f.reasons, have=f.have, missing=f.missing, ask=f.ask, matching=state)
 
 
 def _summary_fields(job: Job, ctx: UserContext, matches: dict, state: str) -> dict:
@@ -318,7 +340,8 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
         since = datetime.now(timezone.utc) - timedelta(days=posted_within)
         stmt = stmt.where(func.coalesce(Job.posted_at, Job.created_at) >= since)
     q = (q or "").strip()[:200]
-    newest = func.coalesce(Job.posted_at, Job.created_at).desc()
+    stmt = stmt.where(_not_duplicate_of_full_post())
+    newest = _feed_order(db)
     if q and db.bind.dialect.name == "postgresql":
         query = func.websearch_to_tsquery("english", q)
         vector = literal_column("jobs.search_vector")
@@ -330,6 +353,7 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
         stmt = stmt.order_by(newest)
 
     page = max(1, page)
+    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = list(db.scalars(stmt.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1)))
     has_more = len(rows) > PAGE_SIZE
     rows = rows[:PAGE_SIZE]
@@ -339,4 +363,5 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
     for j in rows:  # the list never starts the AI (rate limits); opening a job does
         matches, state = _evaluate(db, j, ctx, cached.get(j.id), queue=False)
         items.append(JobSummary(**_summary_fields(j, ctx, matches, state)))
-    return JobPage(items=items, page=page, has_more=has_more)
+    return JobPage(items=items, page=page, has_more=has_more, total=total,
+                   pages=max(1, -(-total // PAGE_SIZE)))

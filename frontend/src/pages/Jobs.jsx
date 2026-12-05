@@ -22,6 +22,7 @@ function ago(iso) {
   return `Posted ${months} month${months > 1 ? "s" : ""} ago`;
 }
 
+const PAGE_SIZE = 20; // same as the backend (services/jobs.py)
 const LEVELS = [["", "All levels"], ["fresher", "Fresher"], ["junior", "Junior"], ["mid", "Mid"], ["senior", "Senior"]];
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
 
@@ -100,7 +101,14 @@ export default function Jobs() {
         </button>
       </div>
 
-      <div className="mt-6 space-y-3">
+      {jobs.data && jobs.data.total > 0 && (
+        <p className="mt-6 text-sm text-slate-500">
+          <span className="font-medium text-slate-900">{jobs.data.total.toLocaleString("en-IN")}</span>{" "}
+          {jobs.data.total === 1 ? "job" : "jobs"}
+          {jobs.data.pages > 1 && <> · showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + jobs.data.items.length}</>}
+        </p>
+      )}
+      <div className="mt-3 space-y-3">
         {jobs.isLoading && <p className="text-sm text-slate-500">Loading jobs...</p>}
         {jobs.isError && <p className="text-sm text-red-600">{jobs.error.message}</p>}
         {jobs.data?.items.length === 0 && (
@@ -111,9 +119,13 @@ export default function Jobs() {
         {jobs.data?.items.map((j) => <JobCard key={j.id} job={j} />)}
       </div>
 
-      {jobs.data && (page > 1 || jobs.data.has_more) && (
-        <div className="mt-6 flex justify-between text-sm">
+      {jobs.data && jobs.data.pages > 1 && (
+        <div className="mt-6 flex items-center justify-between text-sm">
           <button disabled={page <= 1} onClick={() => update({ page: page - 1 })} className="text-indigo-600 disabled:text-slate-300">← Previous</button>
+          <span className="text-slate-500">
+            Page <span className="font-medium tabular-nums text-slate-900">{page}</span> of{" "}
+            <span className="tabular-nums">{jobs.data.pages}</span>
+          </span>
           <button disabled={!jobs.data.has_more} onClick={() => update({ page: page + 1 })} className="text-indigo-600 disabled:text-slate-300">Next →</button>
         </div>
       )}

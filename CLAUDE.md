@@ -14,7 +14,7 @@ A web app for students and freshers to:
 
 Out of scope for now: Chrome extension, AI mock interviews, college admin portal, monthly subscriptions. They come later.
 
-Product name: **GetTailrd**, domain **gettailrd.in** (set once in `frontend/src/brand.js`). Folder, database and logger names keep the old code name `hireloop`. Logo: the "fitted pages" mark, drawn as SVG in `components/Brand.jsx` (theme-aware) and `public/favicon.svg`; the logo keeps its own blue `#0b5bd3`; the app accent stays the fuchsia-violet-indigo gradient (the user preferred it to a blue accent). Public pages: `/` (landing when signed out, the board when signed in) and `/privacy`.
+Product name: **GetTailrd**, domain **gettailrd.com** (set once in `frontend/src/brand.js`). Folder, database and logger names keep the old code name `hireloop`. Logo: the "fitted pages" mark, drawn as SVG in `components/Brand.jsx` (theme-aware) and `public/favicon.svg`; the logo keeps its own blue `#0b5bd3`; the app accent stays the fuchsia-violet-indigo gradient (the user preferred it to a blue accent). Public pages: `/` (landing when signed out, the board when signed in) and `/privacy`.
 
 ## 2. Decisions (locked unless we change them)
 

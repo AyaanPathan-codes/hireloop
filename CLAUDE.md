@@ -21,7 +21,7 @@ Out of scope for now: Chrome extension, AI mock interviews, college admin portal
 | Frontend | React + Vite, **JavaScript** (no TypeScript yet), Tailwind CSS, shadcn/ui, React Router, TanStack Query |
 | Backend | **Python FastAPI**, SQLAlchemy 2.x, Alembic migrations, Pydantic v2 |
 | Database | **PostgreSQL on Supabase** with pgvector and full-text search. One database for everything. |
-| Auth | **Supabase Auth**: Google login and email OTP. The backend only verifies tokens. |
+| Auth | **Supabase Auth**: Google login (main button) and email OTP (6-digit code). The backend only verifies tokens. Auth emails go through **Resend as custom SMTP** in Supabase (the built-in sender is for testing, a few emails an hour). No LinkedIn, GitHub, password or SMS login for now. |
 | File storage | Supabase Storage (uploaded resumes, generated PDFs, `.tex` files) |
 | AI | One wrapper module `app/services/llm.py`; provider set by `LLM_PROVIDER`. **Testing now:** Qwen 3.5 4B via local Ollama (free). **Before launch:** switch to a hosted model (candidates: Claude Haiku 5.5, a GPT mini model); the user decides when. |
 | Resume output | LaTeX templates, compiled with `pdflatex` in a sandbox. Engine already built in `resume_engine/`. |

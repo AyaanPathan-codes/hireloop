@@ -26,7 +26,7 @@ PROMPT_VERSIONS = {
     "parse_resume": "v3",
     "extract_job": "v3",
     "match_skills": "v2",
-    "tailor_resume": "v2",
+    "tailor_resume": "v3",
 }
 
 T = TypeVar("T", bound=BaseModel)

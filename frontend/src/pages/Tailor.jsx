@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
+import { deleteTailor, downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
 export default function Tailor() {
@@ -40,6 +40,14 @@ export default function Tailor() {
       else qc.setQueryData(["tailor", id], next);
     },
   });
+  const [sureDelete, setSureDelete] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => deleteTailor(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tailors"] });
+      navigate("/resumes");
+    },
+  });
   const download = async (format) => {
     const { url } = await downloadLink(id, format);
     window.location.assign(url);
@@ -54,8 +62,12 @@ export default function Tailor() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
-      <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
-      <h1 className="mt-2 text-2xl font-medium text-slate-900">Resume for {d.company || "this job"}</h1>
+      {d.job_id
+        ? <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
+        : <Link to="/resumes" className="text-sm text-slate-500 hover:text-slate-800">← My resumes</Link>}
+      <h1 className="mt-2 text-2xl font-medium text-slate-900">
+        {d.job_id ? `Resume for ${d.company || d.job_title || "this job"}` : "General ATS-friendly resume"}
+      </h1>
       <p className="text-sm text-slate-500">
         {d.source === "upload" ? `From ${d.source_name || "your upload"}` : "From your profile"} · made {new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
       </p>
@@ -76,7 +88,9 @@ export default function Tailor() {
           {d.status === "ready" && (
             preview.data
               ? <iframe title="Resume preview" src={preview.data.url} className="h-[80vh] w-full rounded-xl border border-slate-200" />
-              : <div className="h-96 rounded-xl border border-slate-200" />
+              : preview.isError
+                ? <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{preview.error.message}</div>
+                : <div className="flex h-96 items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-400">Preparing your PDF...</div>
           )}
         </section>
 
@@ -92,6 +106,12 @@ export default function Tailor() {
                 Download LaTeX (.tex)
               </button>
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
+              <button type="button" disabled={remove.isPending}
+                onClick={() => { if (sureDelete) remove.mutate(); else { setSureDelete(true); setTimeout(() => setSureDelete(false), 4000); } }}
+                className={`mt-3 w-full rounded-md px-4 py-1.5 text-xs font-medium ${sureDelete ? "bg-red-600 text-white hover:bg-red-700" : "text-slate-400 hover:bg-red-50 hover:text-red-600"}`}>
+                {sureDelete ? "Sure? Delete this resume" : "Delete this resume"}
+              </button>
+              {remove.isError && <p className="mt-1 text-xs text-red-600">{remove.error.message}</p>}
             </div>
           )}
 
@@ -109,7 +129,7 @@ export default function Tailor() {
                   : "Same score: your resume already used the job's words."}
               </p>
               <p className="mt-1 text-center text-xs text-slate-500">
-                {d.ats_after.matched.length} of {d.ats_after.matched.length + d.ats_after.missing.length} job skills on your resume
+                {d.job_id ? `${d.ats_after.matched.length} of ${d.ats_after.matched.length + d.ats_after.missing.length} job skills on your resume` : "General check: no job to compare with"}
                 {d.match_score != null && <> · skill match <span className="font-medium text-slate-700">{d.match_score}%</span></>}
               </p>
               {d.ats_after.missing?.length > 0 && (
@@ -131,13 +151,13 @@ export default function Tailor() {
 
           {d.status === "ready" && (
             <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">What we changed for this job</h2>
+              <h2 className="font-medium text-slate-900">{d.job_id ? "What we changed for this job" : "What we changed"}</h2>
               {!d.tailored && (
                 <p className="mt-2 text-amber-700">The AI was busy, so this was built from your profile as it is. Rebuild to try again.</p>
               )}
               <Changes changes={d.changes} />
               <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-500">
-                <li>Bullets ordered by how much they matter for this job</li>
+                <li>{d.job_id ? "Bullets ordered by how much they matter for this job" : "Strongest bullets first"}</li>
                 <li>{d.pages} page{d.pages > 1 ? "s" : ""}{d.fits === false ? " (still too long: add fewer bullets per entry)" : ""} · {d.cut.length ? `${d.cut.length} bullet${d.cut.length > 1 ? "s" : ""} cut to fit` : "nothing cut"}</li>
               </ul>
               {d.warning && <p className="mt-2 text-amber-700">{d.warning}</p>}
@@ -235,11 +255,25 @@ function Changes({ changes }) {
       {rewrites.length > 0 && (
         <div>
           <p className="text-xs font-medium text-slate-700">{rewrites.length} bullet{rewrites.length > 1 ? "s" : ""} reworded (same facts)</p>
+          <p className="text-[11px] text-slate-400"><span className="rounded bg-emerald-100 px-0.5 text-emerald-900">added</span> <span className="text-red-400 line-through">removed</span></p>
           <ul className="mt-1 space-y-2">
             {shown.map((r) => (
-              <li key={r.before} className="text-xs">
-                <p className="text-slate-400 line-through">{r.before}</p>
-                <p className="text-slate-800">{r.after}</p>
+              <li key={r.before} className="text-xs leading-relaxed text-slate-700">
+                {r.diff ? (
+                  r.diff.map(([op, text], i) => (
+                    <span key={i}>
+                      {i > 0 && " "}
+                      {op === "=" ? text
+                        : op === "+" ? <span className="rounded bg-emerald-100 px-0.5 text-emerald-900">{text}</span>
+                        : <span className="text-red-400 line-through">{text}</span>}
+                    </span>
+                  ))
+                ) : (
+                  <>
+                    <p className="text-slate-400 line-through">{r.before}</p>
+                    <p className="text-slate-800">{r.after}</p>
+                  </>
+                )}
               </li>
             ))}
           </ul>

@@ -56,6 +56,23 @@ def read(path: str) -> bytes:
     return _local(path).read_bytes()
 
 
+def delete(paths: list[str]) -> None:
+    """Remove files; missing ones are fine."""
+    paths = [p for p in paths if p]
+    if not paths:
+        return
+    s = get_settings()
+    if s.supabase_service_role_key:
+        url = f"{s.supabase_url.rstrip('/')}/storage/v1/object/{s.supabase_storage_bucket}"
+        res = httpx.request("DELETE", url, json={"prefixes": paths}, timeout=30,
+                            headers={"Authorization": f"Bearer {s.supabase_service_role_key}"})
+        if res.status_code >= 400:
+            raise StorageError(f"delete failed ({res.status_code})")
+        return
+    for p in paths:
+        _local(p).unlink(missing_ok=True)
+
+
 LINK_SECONDS = 600  # core rule 12: download links expire within 10 minutes
 
 

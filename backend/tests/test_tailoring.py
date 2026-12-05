@@ -40,7 +40,7 @@ PARSED = {  # an uploaded resume, as the parse_resume AI returns it
 AI = {
     "summary": "Backend developer who built 3 Spring Boot services, now targeting Java backend roles.",
     "bullets": [
-        {"id": "e0.0", "priority": 95, "text": "Built **15 REST APIs** with Spring Boot and PostgreSQL"},  # ok
+        {"id": "e0.0", "priority": 95, "text": "Developed **15 REST APIs** in Spring Boot backed by PostgreSQL"},  # ok
         {"id": "e0.1", "priority": 40, "text": "Wrote 200 unit tests with JUnit"},  # adds a number: rejected
         {"id": "e0.2", "priority": 10, "text": "Fixed bugs"},
         {"id": "p0.0", "priority": 90, "text": "Cut redirect latency from 120 ms to 35 ms with Redis caching"},
@@ -397,3 +397,134 @@ def test_recommended_pages():
     assert rec(J(experience_label="fresher", experience_min_years=0), 2.5)[0] == 2  # 2+ years yourself
     assert rec(J(experience_label="fresher", experience_min_years=0), 0.5) [0] == 1
     assert rec(J(experience_label="junior", experience_min_years=1), None)[0] == 1
+
+
+def test_quick_ats_resume_from_pasted_jd(client, auth, db_session, fake):
+    import uuid as _uuid
+    client.put("/api/v1/profile", json=PROFILE, headers=auth)
+    r = client.post("/api/v1/tailor/quick", data={"job_description": JD, "pages": "1"}, headers=auth)
+    assert r.status_code == 201, r.text
+    t = r.json()
+    assert t["job_id"] and t["status"] == "building"
+    # the build runs before the queued job reading: it reads the job itself, once
+    s = db_session()
+    assert tailoring.build_task({"id": t["id"]}, s)["status"] == "ready"
+    run_all(db_session)
+    assert fake["calls"].count("extract_job") == 1
+    out = client.get(f"/api/v1/tailor/{t['id']}", headers=auth).json()
+    assert out["ats_after"]["missing"] == ["Kubernetes"] and out["job_title"]
+    jobs = client.get("/api/v1/jobs?source=mine", headers=auth).json()
+    assert any(j["id"] == t["job_id"] for j in jobs["items"])  # saved to the user's jobs too
+    assert s.get(TailoredResume, _uuid.UUID(t["id"])).job_id is not None
+    short = client.post("/api/v1/tailor/quick", data={"job_description": "too short"}, headers=auth)
+    assert short.status_code == 422
+
+
+def test_quick_general_ats_resume(client, auth, db_session, fake):
+    client.put("/api/v1/profile", json=PROFILE, headers=auth)
+    t = client.post("/api/v1/tailor/quick", data={"pages": "1"}, headers=auth).json()
+    assert t["job_id"] is None
+    run_all(db_session)
+    out = client.get(f"/api/v1/tailor/{t['id']}", headers=auth).json()
+    assert out["status"] == "ready", out["error"]
+    assert out["ats_after"]["matched"] == [] and [c["name"] for c in out["ats_after"]["checks"]][0] == "Standard sections"
+    assert out["match_score"] is None and out["job_title"] is None
+    assert any(x["id"] == t["id"] for x in client.get("/api/v1/tailor", headers=auth).json())
+    link = client.get(f"/api/v1/tailor/{t['id']}/download?format=pdf", headers=auth)
+    assert link.status_code == 200
+
+
+def test_generated_files_are_not_kept(client, auth, db_session, fake):
+    import uuid as _uuid
+    from datetime import timedelta as _td
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    s = db_session()
+    tr = s.get(TailoredResume, _uuid.UUID(tid))
+    pdf, content = storage.read(tr.pdf_path), tr.layout_json["content"]
+    assert content["experience"] and tr.files_until is not None
+    old_paths = (tr.pdf_path, tr.tex_path)
+
+    assert tailoring.cleanup_files(s, datetime.now(timezone.utc) + _td(hours=2)) == 1
+    s.refresh(tr)
+    assert tr.pdf_path is None and tr.tex_path is None
+    for pth in old_paths:
+        assert not storage._local(pth).exists()  # gone from storage
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["status"] == "ready" and t["ats_after"] and t["changes"] is not None  # the record stays
+
+    calls = len(fake["calls"])
+    r = client.get(f"/api/v1/tailor/{tid}/download?format=pdf", headers=auth)
+    assert r.status_code == 200  # rebuilt on demand
+    s.refresh(tr)
+    assert storage.read(tr.pdf_path) == pdf and len(fake["calls"]) == calls  # same resume, no AI call
+    assert tailoring.cleanup_files(s) == 0  # fresh copy is kept for a while
+
+    tr.layout_json = {k: v for k, v in tr.layout_json.items() if k != "content"}
+    tr.pdf_path = tr.tex_path = tr.files_until = None
+    s.commit()
+    assert client.get(f"/api/v1/tailor/{tid}/download?format=pdf", headers=auth).status_code == 410
+
+
+def test_tiny_edits_are_not_rewrites():
+    o = "Implemented Redis caching, improving average API response time to 30 ms."
+    s = tailoring.safe_rewrite
+    assert s(o, "Implemented Redis caching, improving average API response time to 30 ms", set()) == o  # odd space
+    assert s(o, "implemented **Redis** caching, improving average API response time to 30 ms", set()) == o  # case, bold
+    assert s(o, "Implemented Redis caching, improving API response time to 30 ms", set()) == o  # only dropped a word
+    good = "Cut average API response time to **30 ms** by implementing Redis caching"
+    assert s(o, good, set()) == good
+    assert s(o, None, set()) == o  # AI: no real improvement
+    d = tailoring.word_diff(o, good)
+    assert ["+", "Cut"] in d and any(op == "=" for op, _ in d)
+
+
+def test_rewrite_must_keep_every_number():
+    o = "Reduced URL redirection latency from 120 ms to 35 ms using Redis caching"
+    assert tailoring.safe_rewrite(o, "Cut URL redirection latency to 35 ms using Redis caching", set()) == o
+    ok = "Cut URL redirection latency from 120 ms to 35 ms with Redis caching"
+    assert tailoring.safe_rewrite(o, ok, set()) == ok
+
+
+def test_rewrite_cannot_claim_a_new_result():
+    s = tailoring.safe_rewrite
+    o = "Implemented a complete Razorpay payment workflow with webhook verification to upgrade users to Premium"
+    assert s(o, "Reduced payment processing time by integrating Razorpay webhook verification to upgrade users to Premium",
+             set()) == o
+    o2 = "Reduced URL latency from 120 ms to 35 ms using Redis caching"
+    ok = "Cut URL latency from 120 ms to 35 ms with Redis caching"
+    assert s(o2, ok, set()) == ok  # same kind of claim, moved or reworded: fine
+    o3 = "Configured CI/CD pipelines, cutting release time from 15 minutes to 7 minutes"
+    ok3 = "Cut release time from 15 minutes to 7 minutes by configuring CI/CD pipelines"
+    assert s(o3, ok3, set()) == ok3
+
+
+def test_delete_generated_resume(client, auth, db_session, fake):
+    import io
+    import uuid as _uuid
+    import docx
+    jid = setup_job(client, auth, db_session)
+    d = docx.Document()
+    d.add_paragraph("Asha R. Data Intern at Beta. Cleaned 2 million rows with Pandas. " * 5)
+    buf = io.BytesIO()
+    d.save(buf)
+    t = client.post("/api/v1/tailor/upload", data={"job_id": jid}, headers=auth,
+                    files={"file": ("mine.docx", buf.getvalue(), "application/octet-stream")}).json()
+    run_all(db_session)
+    s = db_session()
+    tr = s.get(TailoredResume, _uuid.UUID(t["id"]))
+    pdf, upload = tr.pdf_path, tr.layout_json["upload_path"]
+    used = client.get("/api/v1/tailor/quota", headers=auth).json()["used"]
+
+    assert client.delete(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 204
+    assert client.get(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/tailor/{t['id']}/download?format=pdf", headers=auth).status_code == 404
+    assert all(x["id"] != t["id"] for x in client.get("/api/v1/tailor", headers=auth).json())
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == used  # no free resume back
+    s.refresh(tr)
+    assert not storage._local(pdf).exists() and "content" not in tr.layout_json  # generated stuff gone
+    assert storage._local(upload).exists()  # the user's upload is kept and still offered
+    assert [x["name"] for x in client.get("/api/v1/tailor/sources", headers=auth).json()] == ["mine.docx"]
+    assert client.delete(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 404
+    assert client.delete(f"/api/v1/tailor/{_uuid.uuid4()}", headers=auth).status_code == 404

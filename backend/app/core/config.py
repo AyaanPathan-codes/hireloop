@@ -47,6 +47,7 @@ class Settings(BaseSettings):
 
     # Tailoring (build step 6): free plan limit, enforced on the server only (core rule 6).
     free_tailors_per_month: int = 3
+    generated_files_hours: float = 1  # generated PDF/.tex are deleted after this; rebuilt on the next view
     # Folder with pdflatex, if it isn't on the PATH of the process (e.g. MiKTeX installed after the terminal opened).
     latex_bin_dir: str = ""
 

@@ -12,6 +12,7 @@ import time
 from app.core.db import SessionLocal
 from app.services.job_fetcher import schedule_if_due
 from app.services.job_queue import run_one
+from app.services.tailoring import cleanup_files
 from app.workers.tasks import HANDLERS
 
 log = logging.getLogger("hireloop.worker")
@@ -29,6 +30,8 @@ def run_forever(stop: threading.Event) -> None:
                 with SessionLocal() as db:
                     if schedule_if_due(db):
                         log.info("job feed fetch queued")
+                    if (n := cleanup_files(db)):
+                        log.info("deleted %d generated resume files", n)
             except Exception:  # noqa: BLE001  (scheduling problems must not kill the worker)
                 log.exception("job feed scheduling error")
         try:

@@ -7,6 +7,8 @@ Core rules enforced here, not only in the prompt:
 - rule 6 (free plan): FREE_TAILORS per calendar month, counted on the server under a row lock.
 """
 import copy
+import difflib
+import unicodedata
 import json
 import logging
 import re
@@ -37,7 +39,8 @@ JD_CHARS = 6000
 class TailorBullet(BaseModel):
     id: str
     priority: int = Field(default=50, ge=0, le=100)
-    text: str = ""
+    change: str = "none"  # job_words | result_first | job_focus_first | stronger_verb | none
+    text: str | None = None  # None: the original is kept
 
 
 class TailorSkillGroup(BaseModel):
@@ -96,17 +99,74 @@ def source_bullets(p: ProfileOut) -> dict[str, tuple[str, str]]:
     return out
 
 
-def safe_rewrite(original: str, rewrite: str, foreign_skills: set[str]) -> str:
-    """Core rule 2: keep the rewrite only if it adds no number and no skill the user doesn't have."""
-    new = (rewrite or "").strip()
+_ODD_SPACES = str.maketrans({"\u202f": " ", "\u00a0": " ", "\u2009": " ", "\u2011": "-", "\u2010": "-"})
+
+
+def _same_words(text: str) -> list[str]:
+    """Words of a bullet for comparing: no bold marks, odd spaces, case or end punctuation."""
+    t = unicodedata.normalize("NFKC", text.replace("**", "")).translate(_ODD_SPACES).lower()
+    return re.findall(r"[a-z0-9+#%./-]+", t.rstrip(". "))
+
+
+def word_diff(before: str, after: str) -> list[list[str]]:
+    """[[op, text]] with op "=", "-" or "+", word by word, for showing a rewrite."""
+    a = unicodedata.normalize("NFKC", before.replace("**", "")).translate(_ODD_SPACES).split()
+    b = unicodedata.normalize("NFKC", after.replace("**", "")).translate(_ODD_SPACES).split()
+    out: list[list[str]] = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=[w.lower() for w in a], b=[w.lower() for w in b],
+                                                      autojunk=False).get_opcodes():
+        if op == "equal":
+            out.append(["=", " ".join(b[j1:j2])])
+        else:
+            if i2 > i1:
+                out.append(["-", " ".join(a[i1:i2])])
+            if j2 > j1:
+                out.append(["+", " ".join(b[j1:j2])])
+    return out
+
+
+def safe_rewrite(original: str, rewrite: str | None, foreign_skills: set[str], keep_numbers: bool = True) -> str:
+    """Core rule 2: keep the rewrite only if it adds no number and no skill the user doesn't have.
+    Also keep the original when the rewrite is not a real change (only spacing, case, bold or punctuation)
+    or only drops words: that is not tailoring and loses detail."""
+    new = (rewrite or "").strip().translate(_ODD_SPACES)
     if not new or len(new) > 400 or new.count("**") % 2:
         return original
-    if not _numbers(_plain(new)) <= _numbers(original):
+    old_w, new_w = _same_words(original), _same_words(new)
+    if old_w == new_w or not (set(new_w) - set(old_w)):
+        return original
+    numbers, before = _numbers(_plain(new)), _numbers(original)
+    if not numbers <= before or (keep_numbers and numbers != before):  # no new number; bullets lose none
         return original
     added = matching._ngrams(_plain(new)) - matching._ngrams(original)
     if added & foreign_skills:
         return original
+    if _new_claims(original, new):
+        return original
     return new
+
+
+# A rewrite may move a result to the front, but not claim one the bullet doesn't make:
+# "Implemented a Razorpay workflow" must not become "Reduced payment time by implementing ...".
+_CLAIMS = {
+    "less": ("reduc", "cut", "lower", "decreas", "minimi", "shrank", "shrunk", "trimm", "slash"),
+    "more": ("improv", "increas", "boost", "rais", "enhanc", "grew", "grow", "doubl", "tripl", "maximi"),
+    "speed": ("faster", "speed", "sped", "quick", "latenc", "time", "throughput", "performan", "efficien"),
+}
+
+
+def _claim_kinds(text: str) -> set[str]:
+    words = re.findall(r"[a-z]+", text.lower())
+    return {kind for kind, stems in _CLAIMS.items() for w in words if w.startswith(stems)}
+
+
+def _new_claims(original: str, new: str) -> set[str]:
+    """Kinds of claim (less / more / speed) the rewrite makes that the original doesn't."""
+    before = _claim_kinds(original)
+    added = _claim_kinds(_plain(new)) - before
+    if before & {"less", "more"}:  # it already states a result: "improved time to 30 ms" = "cut time to 30 ms"
+        added -= {"less", "more"}
+    return added
 
 
 _VERSION = re.compile(r"\d[\d.x+]*$")
@@ -213,7 +273,7 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
 
     summary = p.summary
     if summary and ai and ai.summary:
-        summary = safe_rewrite(summary, ai.summary, foreign_skills)
+        summary = safe_rewrite(summary, ai.summary, foreign_skills, keep_numbers=False)
 
     # Skill rows: the AI's grouping, filtered to the user's own skills; anything it left out goes last.
     names, lookup = display_skills(list(allowed_skills), list(job_skills))
@@ -290,11 +350,11 @@ def job_terms(job: Job) -> ats.JobTerms:
                         nice=[js.skill.name for js in job.skills if js.importance != "required"])
 
 
-def profile_ats(p: ProfileOut, job: Job) -> dict:
-    """ATS score of the user's profile as it is (no tailoring) for this job: the "before" number."""
+def profile_ats(p: ProfileOut, job: Job | None) -> dict:
+    """ATS score of the user's profile as it is (no tailoring) for this job, or in general: the "before"."""
     prof, _ = engine_profile(p, None, set(), p.skills, set())
     text, bullets = ats.engine_text(prof)
-    return ats.to_dict(ats.score(text, job_terms(job), bullets))
+    return ats.to_dict(ats.score(text, job_terms(job) if job else None, bullets))
 
 
 def missing_required(p: ProfileOut) -> list[dict]:
@@ -305,10 +365,12 @@ def missing_required(p: ProfileOut) -> list[dict]:
 
 # ---- requests ------------------------------------------------------------------------------------
 
-def _get_job(db: Session, user: User, job_id: uuid.UUID) -> Job:
+def _get_job(db: Session, user: User, job_id: uuid.UUID, allow_pending: bool = False) -> Job:
     job = db.scalar(_visible(user.id).where(Job.id == job_id))
     if job is None:
         raise AppError("NOT_FOUND", "Job not found.", 404)
+    if allow_pending and job.analysis_status in ("new", "pending"):
+        return job  # build_task reads it first
     if job.analysis_status != "ready":
         raise AppError("JOB_NOT_READY", "We're still reading this job. Try again in a few seconds.", 409)
     return job
@@ -341,7 +403,7 @@ def sources(db: Session, user: User) -> list[dict]:
                         .order_by(Resume.created_at.desc()).limit(30)):
         out.append({"id": f"resume:{r.id}", "name": r.filename or "Imported resume", "created_at": r.created_at})
     for tr in db.scalars(select(TailoredResume).where(TailoredResume.user_id == user.id)
-                         .order_by(TailoredResume.created_at.desc()).limit(50)):
+                         .order_by(TailoredResume.created_at.desc()).limit(50)):  # deleted ones too: the upload is kept
         lj = tr.layout_json or {}
         if lj.get("source") == "upload" and lj.get("upload_path"):
             out.append({"id": f"upload:{tr.id}", "name": lj.get("filename") or "Uploaded resume",
@@ -380,19 +442,42 @@ def _source_layout(db: Session, user: User, source: str) -> dict:
     raise AppError("NOT_FOUND", "Resume not found.", 404)
 
 
-def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str,
-           source: str | None = None) -> TailoredResume:
-    job = _get_job(db, user, job_id)
+_SOURCE_KEYS = ("source", "upload_path", "filename", "parsed")
+
+
+def create(db: Session, user: User, job_id: uuid.UUID | None, pages: int, template: str = "classic",
+           source: str | None = None, upload: tuple[bytes, str] | None = None, carry: dict | None = None,
+           allow_pending: bool = False) -> TailoredResume:
+    """Start a tailored resume. job_id None: a general ATS-friendly resume. Source: the profile (default),
+    an earlier file (source="resume:<id>" | "upload:<id>"), a new file (upload=(bytes, name)), or the source
+    of a resume being redone (carry). Files are used for this resume only; the profile is not changed."""
+    from app.services import resumes
+    from app.services.resume_text import detect_kind
+
+    kind = None
+    if upload is not None:
+        if len(upload[0]) > resumes.MAX_UPLOAD_BYTES:
+            raise AppError("INVALID_UPLOAD", "File is larger than 5 MB.", 400)
+        kind = detect_kind(upload[0], upload[1] or "")
+        if kind is None:
+            raise AppError("INVALID_UPLOAD", "Upload a PDF or DOCX file.", 400)
+    job = _get_job(db, user, job_id, allow_pending) if job_id else None
     layout = {"pinned": []}
-    if source:
+    if carry and carry.get("source") == "upload":
+        layout |= {k: carry[k] for k in _SOURCE_KEYS if k in carry}
+    elif source:
         layout |= {"source": "upload", **_source_layout(db, user, source)}
-    else:
+    elif upload is None:
         _check_profile(db, user)
     _take_quota(db, user)
-    tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template=template, status="building",
-                        layout_json=layout)
+    tr = TailoredResume(user_id=user.id, job_id=job.id if job else None, pages=pages, template=template,
+                        status="building", layout_json=layout)
     db.add(tr)
     db.flush()
+    if upload is not None:
+        path = f"{user.id}/tailored/{tr.id}.source.{kind}"  # never the user's file name
+        storage.save(path, upload[0], resumes.CONTENT_TYPES[kind])
+        tr.layout_json = {**layout, "source": "upload", "upload_path": path, "filename": (upload[1] or "")[-120:]}
     job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
     db.commit()
     return tr
@@ -401,25 +486,7 @@ def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str
 def create_from_upload(db: Session, user: User, job_id: uuid.UUID, pages: int, data: bytes,
                        filename: str) -> TailoredResume:
     """Tailor from an uploaded resume, for this job only: the profile is not changed."""
-    from app.services import resumes
-    from app.services.resume_text import detect_kind
-
-    if len(data) > resumes.MAX_UPLOAD_BYTES:
-        raise AppError("INVALID_UPLOAD", "File is larger than 5 MB.", 400)
-    kind = detect_kind(data, filename or "")
-    if kind is None:
-        raise AppError("INVALID_UPLOAD", "Upload a PDF or DOCX file.", 400)
-    job = _get_job(db, user, job_id)
-    _take_quota(db, user)
-    tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template="classic", status="building")
-    db.add(tr)
-    db.flush()
-    path = f"{user.id}/tailored/{tr.id}.source.{kind}"  # never the user's file name
-    storage.save(path, data, resumes.CONTENT_TYPES[kind])
-    tr.layout_json = {"pinned": [], "source": "upload", "upload_path": path, "filename": (filename or "")[-120:]}
-    job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
-    db.commit()
-    return tr
+    return create(db, user, job_id, pages, upload=(data, filename))
 
 
 def _upload_profile(db: Session, user: User, tr: TailoredResume, payload: dict) -> ProfileOut:
@@ -445,7 +512,8 @@ def _upload_profile(db: Session, user: User, tr: TailoredResume, payload: dict) 
 
 
 def get_own(db: Session, user: User, tr_id: uuid.UUID) -> TailoredResume:
-    tr = db.scalar(select(TailoredResume).where(TailoredResume.id == tr_id, TailoredResume.user_id == user.id))
+    tr = db.scalar(select(TailoredResume).where(TailoredResume.id == tr_id, TailoredResume.user_id == user.id,
+                                                TailoredResume.deleted_at.is_(None)))
     if tr is None:
         raise AppError("NOT_FOUND", "Tailored resume not found.", 404)
     return tr
@@ -465,8 +533,8 @@ def rebuild(db: Session, user: User, tr_id: uuid.UUID, pages: int | None, restor
     cut = {c["original"] for c in layout.get("cut", [])}
     pinned = list(dict.fromkeys([*layout.get("pinned", []), *[t for t in restore if t in cut]]))
     if datetime.now(timezone.utc) >= free_until(tr):
-        new = create(db, user, tr.job_id, pages or tr.pages, tr.template)
-        new.layout_json = {"pinned": pinned}
+        new = create(db, user, tr.job_id, pages or tr.pages, tr.template, carry=layout)
+        new.layout_json = {**new.layout_json, "pinned": pinned}
         db.commit()
         return new
     if layout.get("source") != "upload":
@@ -479,18 +547,75 @@ def rebuild(db: Session, user: User, tr_id: uuid.UUID, pages: int | None, restor
 
 
 def list_own(db: Session, user: User, job_id: uuid.UUID | None) -> list[TailoredResume]:
-    stmt = select(TailoredResume).where(TailoredResume.user_id == user.id)
+    stmt = select(TailoredResume).where(TailoredResume.user_id == user.id, TailoredResume.deleted_at.is_(None))
     if job_id:
         stmt = stmt.where(TailoredResume.job_id == job_id)
     return list(db.scalars(stmt.order_by(TailoredResume.created_at.desc()).limit(50)))
 
 
+def _save_files(db: Session, tr: TailoredResume, pdf: bytes, tex: str) -> None:
+    """Cache the generated files for a short time (they are not kept: see cleanup_files)."""
+    base = f"{tr.user_id}/tailored/{tr.id}"
+    storage.save(f"{base}.pdf", pdf, "application/pdf")
+    storage.save(f"{base}.tex", tex.encode("utf-8"), "application/x-tex")
+    tr.pdf_path, tr.tex_path = f"{base}.pdf", f"{base}.tex"
+    tr.files_until = datetime.now(timezone.utc) + timedelta(hours=get_settings().generated_files_hours)
+
+
+def _ensure_files(db: Session, tr: TailoredResume) -> None:
+    """Files gone (deleted after a while): rebuild them from the saved content. Same result, no AI call."""
+    if tr.pdf_path and tr.tex_path:
+        tr.files_until = datetime.now(timezone.utc) + timedelta(hours=get_settings().generated_files_hours)
+        db.commit()
+        return
+    content = (tr.layout_json or {}).get("content")
+    if not content:
+        raise AppError("EXPIRED", "This resume was made before we stopped keeping files. Make it again.", 410)
+    _latex_on_path()
+    try:
+        result = engine.build_resume(copy.deepcopy(content), max_pages=tr.pages, template=tr.template)
+    except (engine.CompileError, FileNotFoundError):
+        raise AppError("BUILD_FAILED", "We couldn't build the PDF. Try again in a moment.", 503)
+    _save_files(db, tr, result.pdf, result.tex)
+    db.commit()
+
+
+def cleanup_files(db: Session, now: datetime | None = None) -> int:
+    """Delete generated PDFs/.tex past files_until. The record (content, scores, changes) stays."""
+    now = now or datetime.now(timezone.utc)
+    from sqlalchemy import and_, or_
+    rows = list(db.scalars(select(TailoredResume).where(or_(
+        TailoredResume.files_until < now,
+        and_(TailoredResume.files_until.is_(None), TailoredResume.pdf_path.is_not(None)),  # made before the cache
+    )).limit(200)))
+    for tr in rows:
+        storage.delete([tr.pdf_path, tr.tex_path])
+        tr.pdf_path = tr.tex_path = tr.files_until = None
+    db.commit()
+    return len(rows)
+
+
+def delete(db: Session, user: User, tr_id: uuid.UUID) -> None:
+    """The user deletes a generated resume: files and content go; an uploaded source file is kept.
+    Still counts towards this month's free resumes (otherwise deleting would give them back)."""
+    tr = get_own(db, user, tr_id)
+    if tr.status == "building":
+        raise AppError("BUSY", "This resume is still being built. Delete it when it's done.", 409)
+    storage.delete([tr.pdf_path, tr.tex_path])
+    lj = tr.layout_json or {}
+    tr.layout_json = {k: lj[k] for k in _SOURCE_KEYS if k in lj}  # the upload stays reusable
+    tr.pdf_path = tr.tex_path = tr.files_until = None
+    tr.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+
 def download_url(db: Session, user: User, tr_id: uuid.UUID, fmt: str, api_base: str, inline: bool) -> str:
     tr = get_own(db, user, tr_id)
-    path = tr.pdf_path if fmt == "pdf" else tr.tex_path
-    if tr.status != "ready" or not path:
+    if tr.status != "ready":
         raise AppError("NOT_READY", "This resume isn't ready yet.", 409)
-    job = db.get(Job, tr.job_id)
+    _ensure_files(db, tr)
+    path = tr.pdf_path if fmt == "pdf" else tr.tex_path
+    job = db.get(Job, tr.job_id) if tr.job_id else None
     name = "_".join(re.findall(r"[A-Za-z0-9]+", f"{user.full_name or 'Resume'} {job.company if job else ''}"))
     return storage.signed_url(path, f"{name or 'Resume'}_Resume.{fmt}", api_base, download=not inline)
 
@@ -502,9 +627,14 @@ def _ai_tailor(job: Job, p: ProfileOut, payload: dict) -> TailorResult | None:
     ids = source_bullets(p)
     if not ids and not p.summary:
         return None
+    general = {"title": p.headline or "the role in the resume's headline", "company": None, "skills": [],
+               "description": "No specific job. Make this resume clear and ATS-friendly for the role above: "
+                              "standard names for each skill, strong action verbs, the most impressive bullets "
+                              "first."}
     text = {
-        "job": {"title": job.title, "company": job.company, "description": (job.description or "")[:JD_CHARS],
-                "skills": [js.skill.name for js in job.skills]},
+        "job": general if job is None else
+        {"title": job.title, "company": job.company, "description": (job.description or "")[:JD_CHARS],
+         "skills": [js.skill.name for js in job.skills]},
         "resume": {"summary": p.summary, "skills": p.skills,
                    "bullets": [{"id": k, "entry": v[0], "text": v[1]} for k, v in ids.items()]},
     }
@@ -513,7 +643,7 @@ def _ai_tailor(job: Job, p: ProfileOut, payload: dict) -> TailorResult | None:
     except llm.LLMError as e:
         if e.retryable and not job_queue.is_last_attempt(payload):
             raise
-        log.warning("tailor_resume AI failed for %s: %s", job.id, e)
+        log.warning("tailor_resume AI failed for %s: %s", job.id if job else "general", e)
         return None
 
 
@@ -538,11 +668,22 @@ def build_task(payload: dict, db: Session) -> dict:
     tr = db.get(TailoredResume, uuid.UUID(payload["id"]))
     if tr is None or tr.status != "building":
         return {"skipped": True}
-    user, job = db.get(User, tr.user_id), db.get(Job, tr.job_id)
-    if user is None or job is None:
+    user = db.get(User, tr.user_id)
+    job = db.get(Job, tr.job_id) if tr.job_id else None
+    if user is None or (tr.job_id and job is None):
         tr.status, tr.error = "failed", "The job was removed."
         db.commit()
         return {"status": "failed"}
+    if job is not None and job.analysis_status != "ready":  # pasted just now: read it first
+        if job.analysis_status in ("new", "pending"):
+            from app.services import jobs as jobs_svc
+            jobs_svc.extract_task({**payload, "job_id": str(job.id)}, db)  # re-raises to retry when busy
+            db.refresh(job)
+        if job.analysis_status != "ready":
+            tr.status, tr.error = "failed", "We couldn't read the job description. Check it and try again."
+            db.commit()
+            return {"status": "failed"}
+    job_skills = [js.skill.name for js in job.skills] if job else []
 
     if (tr.layout_json or {}).get("source") == "upload":
         from app.services.resume_text import UnreadableResume
@@ -567,18 +708,19 @@ def build_task(payload: dict, db: Session) -> dict:
     else:
         p = get_profile(db, user)
     ctx_allowed = p.skills  # profile skills, confirmed answers included; declined never
-    have = {matching.key(s) for s in ctx_allowed}
-    foreign = {matching.key(js.skill.name) for js in job.skills} - have
-    for s in ctx_allowed:  # implied skills count as theirs too (PostgreSQL -> SQL)
-        foreign -= matching.implied(matching.key(s))
+    # Job skills the user doesn't have, under any of the names the skills section uses for theirs
+    # ("Microservices" is their "Micro Services Architecture"), or through another skill (PostgreSQL -> SQL).
+    have_forms = set().union(*(_forms(s) for s in ctx_allowed)) if ctx_allowed else set()
+    implied = set().union(*(matching.implied(matching.key(s)) for s in ctx_allowed)) if ctx_allowed else set()
+    foreign = {matching.key(j) for j in job_skills if not (_forms(j) & have_forms)} - implied
 
     _latex_on_path()
     ai = _ai_tailor(job, p, payload)
     layout = dict(tr.layout_json or {})
     pinned = set(layout.get("pinned", []))
     changes: dict = {}
-    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, [js.skill.name for js in job.skills], changes)
-    changes["rewrites"] = [{"before": o, "after": t} for t, o in shown.items() if t != o]
+    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, job_skills, changes)
+    changes["rewrites"] = [{"before": o, "after": t, "diff": word_diff(o, t)} for t, o in shown.items() if t != o]
     names = {**{b["text"]: x["role"] for x in prof["experience"] for b in x["bullets"]},
              **{b["text"]: x["name"] for x in prof["projects"] for b in x["bullets"]}}
     try:
@@ -595,16 +737,15 @@ def build_task(payload: dict, db: Session) -> dict:
             if c == f"{entry}: {text}":
                 cut.append({"entry": entry, "text": text, "original": shown.get(text, text)})
                 break
-    base = f"{user.id}/tailored/{tr.id}"
-    storage.save(f"{base}.pdf", result.pdf, "application/pdf")
-    storage.save(f"{base}.tex", result.tex.encode("utf-8"), "application/x-tex")
+    _save_files(db, tr, result.pdf, result.tex)
     rewritten = sum(1 for t, o in shown.items() if t != o)
     after_text, after_bullets = ats.engine_text(result_profile(prof, result.removed))
-    ats_after = ats.to_dict(ats.score(after_text, job_terms(job), after_bullets))
+    ats_after = ats.to_dict(ats.score(after_text, job_terms(job) if job else None, after_bullets))
     ats_before = profile_ats(p, job)
-    tr.pdf_path, tr.tex_path, tr.status, tr.error = f"{base}.pdf", f"{base}.tex", "ready", None
+    tr.status, tr.error = "ready", None
     tr.layout_json = {**layout, "pinned": sorted(pinned), "cut": cut, "pages": result.pages, "fits": result.fits,
                       "warning": result.warning, "tailored": ai is not None, "rewritten": rewritten,
-                      "ats_before": ats_before, "ats_after": ats_after, "changes": changes}
+                      "ats_before": ats_before, "ats_after": ats_after, "changes": changes,
+                      "content": prof}  # what the PDF is built from: files are rebuilt from it, not kept
     db.commit()
     return {"status": "ready", "pages": result.pages, "cut": len(cut)}

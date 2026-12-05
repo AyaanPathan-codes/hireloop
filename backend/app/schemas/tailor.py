@@ -30,7 +30,7 @@ class CutBullet(BaseModel):
 
 class TailorOut(BaseModel):
     id: str
-    job_id: str
+    job_id: str | None  # None: general ATS resume
     job_title: str | None = None
     company: str | None = None
     status: str  # building | ready | failed

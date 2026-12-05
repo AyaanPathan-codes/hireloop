@@ -17,3 +17,16 @@ export const startTailorFromUpload = (jobId, pages, file) => {
   body.append("file", file);
   return api("/tailor/upload", { method: "POST", body });
 };
+
+// ATS resume in one step: pasted job description (optional), from profile / saved resume / new file.
+export const quickTailor = ({ jobDescription, jobTitle, company, source, file, pages }) => {
+  const body = new FormData();
+  if (jobDescription) body.append("job_description", jobDescription);
+  if (jobTitle) body.append("job_title", jobTitle);
+  if (company) body.append("company", company);
+  if (source) body.append("source", source);
+  if (file) body.append("file", file);
+  body.append("pages", String(pages));
+  return api("/tailor/quick", { method: "POST", body });
+};
+export const deleteTailor = (id) => api(`/tailor/${id}`, { method: "DELETE" });

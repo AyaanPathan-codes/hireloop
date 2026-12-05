@@ -139,7 +139,7 @@ All primary keys are `uuid`. Every table has `created_at timestamptz default now
 
 **job_analyses** (cache of the AI skill check per user and job): `user_id`, `job_id`, `profile_hash` (the result is valid only while the user's profile is unchanged), `status` (`pending` | `ready` | `failed`), `ai_matches jsonb` (`{skill_key: {status: have|ask|gap, evidence}}`, only for skills the rules couldn't place), `created_at`, `updated_at`. Unique: (`user_id`, `job_id`). have / ask / gap and the fit label are computed on read from the rules (`services/matching.py`: aliases such as OOPs = OOP, coursework, project and experience text, implied skills such as PostgreSQL -> SQL) plus this cache. The job list never starts the AI; opening a job does. Skill answers (`POST /skills/confirm`) don't change `profile_hash`: a confirmed skill counts as `have` (evidence "You confirmed: ..."), a declined one is a `gap` and is never sent to the AI or asked again.
 
-**tailored_resumes**: `id`, `user_id`, `job_id`, `template` (`classic`), `pages int` (1 or 2), `layout_json jsonb` (which bullets were kept or cut), `pdf_path`, `tex_path`, `status` (`building` | `ready` | `failed`), `error`, `created_at`
+**tailored_resumes**: `id`, `user_id`, `job_id` (null = general ATS resume), `template` (`classic`), `pages int` (1 or 2), `layout_json jsonb` (cut bullets, scores, changes, and `content`: the engine input the PDF is built from), `pdf_path`, `tex_path`, `files_until`, `status` (`building` | `ready` | `failed`), `error`, `created_at`. Generated PDF/.tex files are **not kept**: they are a cache deleted after `GENERATED_FILES_HOURS` (1) by the worker (`tailoring.cleanup_files`) and rebuilt from `content` on the next view or download (same file, no AI call). Uploaded resumes are kept.
 
 **applications** (tracker): `id`, `user_id`, `job_id` (nullable for jobs the user types in manually), `company`, `title`, `status` (`saved` | `applied` | `interview` | `offer` | `rejected`), `applied_at`, `follow_up_at`, `notes`, `tailored_resume_id` (nullable), `updated_at`
 
@@ -201,6 +201,12 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `GET /tailor/{id}` (status, pages, the list of cut bullets)
 - `POST /tailor/{id}/rebuild` (changed content, or a different page count, does not charge again if it's the same tailored resume within 24 hours)
 - `GET /tailor/{id}/download?format=pdf|tex` returns a signed URL
+- `POST /tailor/upload` (multipart: job_id, pages, file): tailor an uploaded PDF/DOCX for one job; the profile is not changed
+- `DELETE /tailor/{id}`: delete a generated resume (soft: `deleted_at` set, files and content wiped, hidden everywhere; the row stays so it still counts toward the monthly free quota; an uploaded source file is kept)
+- `GET /tailor/sources`: imported resumes and earlier uploads; `POST /tailor` takes `source: "resume:<id>"|"upload:<id>"` to reuse one (already read, no AI call)
+- `POST /tailor/quick` (multipart: job_description optional, job_title, company, source or file, pages): the "ATS resume" page. A pasted description becomes a manual job (read inside the build if the worker hasn't yet); none = a general ATS-friendly resume (`tailored_resumes.job_id` null)
+- `POST /ats/check` (paste or upload a resume, optional job description): ATS score with fixes, nothing stored. Scores use `services/ats.py` (rule-based); job detail and tailored resumes carry `ats` / `ats_before` / `ats_after`
+- Tailored resumes write each skill in the job's spelling when it is the same skill, add job skills the user has through another (Redis -> NoSQL), and record what changed in `layout_json.changes`. Page count suggestion: 2 for mid/senior jobs, jobs asking 3+ years, or users with 2+ years; else 1
 
 **Referral message**
 - `POST /jobs/{id}/referral-message` returns a draft. Doesn't cost credits.

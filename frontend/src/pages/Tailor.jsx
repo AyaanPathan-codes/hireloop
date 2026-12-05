@@ -116,8 +116,8 @@ export default function Tailor() {
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
               {d.job_id && (appliedWith.isSuccess ? (
                 <p className="mt-3 rounded-md bg-emerald-50 p-2 text-xs text-emerald-800">
-                  Added to your tracker as applied. We'll remind you to follow up in 7 days.{" "}
-                  <Link to="/tracker" className="font-medium underline">Open tracker</Link>
+                  Added to your board as applied. We'll remind you to follow up in 7 days.{" "}
+                  <Link to="/" className="font-medium underline">Open board</Link>
                 </p>
               ) : (
                 <button type="button" onClick={() => appliedWith.mutate()} disabled={appliedWith.isPending}

@@ -55,7 +55,7 @@ export default function TrackCard({ job }) {
           )}
           <div className="flex gap-3 pt-1">
             <button onClick={() => setEditing(true)} className="text-sm font-medium text-indigo-600 hover:underline">Edit</button>
-            <Link to="/tracker" className="text-sm font-medium text-indigo-600 hover:underline">Open tracker</Link>
+            <Link to="/" className="text-sm font-medium text-indigo-600 hover:underline">Open board</Link>
           </div>
         </div>
       )}

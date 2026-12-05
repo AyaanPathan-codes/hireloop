@@ -1,4 +1,4 @@
-﻿# GetTailrd (code name Hireloop): project guide
+# GetTailrd (code name Hireloop): project guide
 
 This file is read automatically by Claude Code. Keep it up to date when decisions change.
 

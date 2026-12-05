@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Job, JobAnalysis, JobSkill, User
 from app.schemas.job import ExtractedJob, FitOut, JobBasicsIn, SkillMatchResult, JobDetail, JobPage, JobSkillOut, JobSummary, ManualJobIn
-from app.services import experience, fit, job_queue, job_url, llm, matching
+from app.services import experience, fit, job_queue, job_url, llm, matching, skill_answers
 from app.services.profile import get_or_create_skills, get_profile
 from app.services.skills import clean_list, normalize
 
@@ -146,12 +146,14 @@ class UserContext:
     user_id: uuid.UUID
     years: float | None
     profile: matching.MatchProfile
+    declined: set[str]  # matching keys the user said no to: shown as gaps, never asked again
 
 
 def user_context(db: Session, user: User) -> UserContext:
     p = get_profile(db, user)
     years = float(p.years_experience) if p.years_experience is not None else None
-    return UserContext(user.id, years, matching.build_profile(p))
+    confirmed, declined = skill_answers.load(db, user.id)
+    return UserContext(user.id, years, matching.build_profile(p, confirmed), declined)
 
 
 @dataclass
@@ -178,6 +180,8 @@ def _evaluate(db: Session, job: Job, ctx: UserContext, analysis: JobAnalysis | N
     for js in job.skills:
         if ev := ctx.profile.find(js.skill.name):
             out[js.skill_id] = SkillMatch(matching.HAVE, ev.text())
+        elif matching.key(js.skill.name) in ctx.declined:
+            out[js.skill_id] = SkillMatch(matching.GAP, "You said you haven't used it")
         elif ai is not None:
             hit = ai.get(matching.key(js.skill.name)) or {}
             out[js.skill_id] = SkillMatch(hit.get("status", matching.GAP), hit.get("evidence"))
@@ -217,7 +221,8 @@ def match_task(payload: dict, db: Session) -> dict:
     ctx = user_context(db, user)
     analysis = _analyses(db, user.id, [job.id]).get(job.id) or JobAnalysis(user_id=user.id, job_id=job.id)
     db.add(analysis)
-    names = clean_list([js.skill.name for js in job.skills if not ctx.profile.find(js.skill.name)])
+    names = clean_list([js.skill.name for js in job.skills
+                        if not ctx.profile.find(js.skill.name) and matching.key(js.skill.name) not in ctx.declined])
     result: dict[str, dict] = {}
     if names:
         text = json.dumps({"job_title": job.title, "skills_to_check": names, "profile": ctx.profile.payload},

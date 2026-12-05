@@ -241,3 +241,20 @@ def test_real_latex_escapes_user_text():
     r = engine.build_resume(prof, 1)
     assert r.pages == 1 and r.pdf.startswith(b"%PDF")
     assert r"\textbackslash{}input" in r.tex and r"100\% sure" in r.tex
+
+
+def test_engine_turns_unprintable_unicode_into_plain_text():
+    """Engine bug fix: AI and pasted text contain characters pdflatex has no glyph for (U+202F in "30 ms",
+    U+2011 in "per-user"); the build used to fail with "Unicode character not set up for use with LaTeX"."""
+    out = engine.tex("30\u202fms per\u2011user \u20b910 caf\u00e9 \u2192 done \U0001F680 \u201cok\u201d")
+    assert out == "30 ms per-user Rs. 10 caf\u00e9 -\\textgreater{} done  \"ok\""
+    assert engine.tex("2020\u20132024") == "2020--2024"  # en dash still a range
+
+
+@pytest.mark.skipif(not shutil.which("pdflatex"), reason="pdflatex not installed")
+def test_real_latex_with_unicode_from_ai():
+    from app.schemas.profile import ProfileOut
+    p = ProfileOut.model_validate({**PROFILE, "email": "a@b.com",
+                                   "summary": "Cut response time to 30\u202fms with per\u2011user limits \u2192 \u20b95 \U0001F680"})
+    prof, _ = tailoring.engine_profile(p, None, set(), p.skills, set())
+    assert engine.build_resume(prof, 1).pdf.startswith(b"%PDF")

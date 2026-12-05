@@ -296,6 +296,13 @@ def _ai_tailor(job: Job, p: ProfileOut, payload: dict) -> TailorResult | None:
         return None
 
 
+def _latex_on_path() -> None:
+    import os
+    folder = get_settings().latex_bin_dir
+    if folder and folder not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
+
+
 def build_task(payload: dict, db: Session) -> dict:
     tr = db.get(TailoredResume, uuid.UUID(payload["id"]))
     if tr is None or tr.status != "building":
@@ -313,6 +320,7 @@ def build_task(payload: dict, db: Session) -> dict:
     for s in ctx_allowed:  # implied skills count as theirs too (PostgreSQL -> SQL)
         foreign -= {matching.key(x) for x in matching.IMPLIES.get(matching.key(s), ())}
 
+    _latex_on_path()
     ai = _ai_tailor(job, p, payload)
     layout = dict(tr.layout_json or {})
     pinned = set(layout.get("pinned", []))

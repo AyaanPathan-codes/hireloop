@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,9 +56,34 @@ _SPECIAL_RE = re.compile("|".join(re.escape(k) for k in _LATEX_SPECIALS))
 _URL_RE = re.compile(r"^(https?://|mailto:)[^\s{}\\<>\"]+$")
 
 
+# pdflatex (utf8 + T1) stops on characters it has no glyph for. AI text and text pasted from Word or
+# websites often has them: narrow no-break spaces in "30 ms", non-breaking hyphens in "per-user", arrows.
+_UNICODE_FIXES = {
+    "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " ", "\u2002": " ", "\u2003": " ",
+    "\u200b": "", "\u200c": "", "\u200d": "", "\ufeff": "", "\u00ad": "",
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2212": "-", "\u2043": "-",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2033": '"',
+    "\u2026": "...", "\u2022": "-", "\u00b7": "-", "\u2192": "->", "\u2190": "<-", "\u21d2": "=>",
+    "\u2264": "<=", "\u2265": ">=", "\u2248": "~", "\u00d7": "x", "\u20b9": "Rs. ", "\u2122": "(TM)",
+}
+_KEEP = set("\u2013\u2014")  # en and em dash: turned into -- and --- below
+
+
+def _plain_chars(text: str) -> str:
+    out = []
+    for ch in text:
+        ch = _UNICODE_FIXES.get(ch, ch)
+        if len(ch) != 1 or ord(ch) < 0x180 or ch in _KEEP:  # ASCII, Latin-1 and Latin Extended-A are fine
+            out.append(ch)
+        else:  # anything else: its plain form if it has one ("e" for an accented e), else dropped
+            out.append(unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode())
+    return "".join(out)
+
+
 def tex(text: str) -> str:
     """Escape user text for LaTeX. Supports **bold** markup inside bullets."""
-    text = str(text or "").strip()
+    text = _plain_chars(str(text or "")).strip()
     out = _SPECIAL_RE.sub(lambda m: _LATEX_SPECIALS[m.group()], text)
     out = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", out)
     out = out.replace("--", "--{}")            # keep "--" literal, use "–" for ranges

@@ -33,7 +33,7 @@ export function ResumeRow({ t }) {
 function Status({ t, size }) {
   return (
     <span className={`flex shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] text-slate-500 ${size}`}>
-      {t.status === "building" ? <Loader2 size={16} className="animate-spin text-violet-500" /> : t.status === "failed" ? "failed" : "-"}
+      {t.status === "building" ? <Loader2 size={16} className="animate-spin text-blue-500" /> : t.status === "failed" ? "failed" : "-"}
     </span>
   );
 }
@@ -60,7 +60,7 @@ function ResumeCard({ t, i, onDelete }) {
   return (
     <li className="group relative animate-fade-up" style={{ animationDelay: `${Math.min(i, 12) * 45}ms` }}>
       <Link to={`/tailor/${t.id}`}
-        className="flex h-full flex-col rounded-2xl border border-slate-200 bg-surface p-4 transition duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-lg hover:shadow-violet-500/10">
+        className="flex h-full flex-col rounded-2xl border border-slate-200 bg-surface p-4 transition duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/10">
         <div className="flex items-start gap-3">
           {/* a small page, with the score on it */}
           <div className="relative h-[4.5rem] w-14 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-50 p-1.5">
@@ -115,7 +115,7 @@ function Stat({ icon: Icon, label, value, suffix = "", i }) {
   const n = useCountUp(value ?? 0);
   return (
     <div className="animate-fade-up rounded-xl border border-slate-200 bg-surface px-4 py-3" style={{ animationDelay: `${i * 60}ms` }}>
-      <p className="flex items-center gap-1.5 text-xs text-slate-500"><Icon size={13} className="text-violet-500" /> {label}</p>
+      <p className="flex items-center gap-1.5 text-xs text-slate-500"><Icon size={13} className="text-blue-500" /> {label}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{value == null ? "–" : `${n}${suffix}`}</p>
     </div>
   );

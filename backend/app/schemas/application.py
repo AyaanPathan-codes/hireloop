@@ -7,7 +7,7 @@ Status = Literal["saved", "applied", "interview", "offer", "rejected"]
 
 
 class ApplicationIn(BaseModel):
-    """A job from Hireloop (job_id), or one typed in by hand (company + title, optional link)."""
+    """A job from GetTailrd (job_id), or one typed in by hand (company + title, optional link)."""
     model_config = ConfigDict(str_strip_whitespace=True)
 
     job_id: str | None = Field(default=None, max_length=40)

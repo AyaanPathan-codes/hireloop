@@ -46,6 +46,22 @@
   }
 }
 
+/* Every link, button and field eases its color, border, shadow and size changes,
+   and buttons press in slightly. Utilities set on an element still win. */
+@layer base {
+  a, button, input, textarea, select, summary, [role="button"], [role="radio"], [role="tab"] {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform, text-decoration-color, fill, stroke;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  button:not(:disabled):active, a:active {
+    transform: scale(0.98);
+  }
+  input:focus, textarea:focus, select:focus {
+    transition-duration: 120ms;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -87,6 +103,14 @@ dialog {
   --color-slate-800: #dadce3;
   --color-slate-900: #eceef2;
   --color-slate-950: #f7f8fa;
+  --color-blue-50: color-mix(in oklab, #3b82f6 12%, transparent);
+  --color-blue-100: color-mix(in oklab, #3b82f6 20%, transparent);
+  --color-blue-200: color-mix(in oklab, #3b82f6 32%, transparent);
+  --color-blue-300: color-mix(in oklab, #3b82f6 50%, transparent);
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+  --color-blue-900: #dbeafe;
+  --color-blue-950: #eff6ff;
   --color-amber-50: color-mix(in oklab, #f59e0b 11%, transparent);
   --color-amber-100: color-mix(in oklab, #f59e0b 18%, transparent);
   --color-amber-200: color-mix(in oklab, #f59e0b 30%, transparent);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { STATUSES, addApplication } from "../api/applications.js";
 
-// Track a job found outside Hireloop (company site, LinkedIn, a friend).
+// Track a job found outside GetTailrd (company site, LinkedIn, a friend).
 export default function NewApplicationDialog({ status = "applied", onClose }) {
   const dialog = useRef(null);
   const qc = useQueryClient();
@@ -25,7 +25,7 @@ export default function NewApplicationDialog({ status = "applied", onClose }) {
           <div>
             <h2 className="text-base font-semibold text-slate-900">New application</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              For a job outside Hireloop. Found it here? Use <span className="font-medium">Save</span> on the job page.
+              For a job outside GetTailrd. Found it here? Use <span className="font-medium">Save</span> on the job page.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18} /></button>

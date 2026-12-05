@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 
 export const btn = {
   primary: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13px] font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50",
-  ai: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-500 to-indigo-500 px-3.5 text-[13px] font-medium text-white shadow-sm shadow-fuchsia-500/20 transition hover:from-fuchsia-600 hover:to-indigo-600 hover:shadow-md disabled:opacity-50",
+  ai: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-500 px-3.5 text-[13px] font-medium text-white shadow-sm shadow-blue-600/20 transition hover:from-blue-700 hover:to-indigo-600 hover:shadow-md disabled:opacity-50",
   outline: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 text-[13px] font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50",
   ghost: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50",
   danger: "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white transition hover:bg-red-600/90 disabled:opacity-50",
@@ -29,7 +29,7 @@ export function Page({ icon: Icon, title, subtitle, actions, back, width = "max-
         )}
         <div className={`mx-auto flex flex-wrap items-center gap-3 ${width}`}>
           {Icon && (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500/15 to-indigo-500/15 text-violet-600 dark:text-violet-300">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/15 to-indigo-500/15 text-blue-600 dark:text-blue-300">
               <Icon size={18} />
             </span>
           )}
@@ -106,9 +106,9 @@ export function Composer({
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { if (onFile) { e.preventDefault(); setOver(false); take(e.dataTransfer.files?.[0]); } }}
         className={`relative rounded-2xl border bg-surface shadow-sm transition focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/10 ${over
-          ? "border-fuchsia-400 ring-4 ring-fuchsia-500/15" : "border-slate-200"}`}>
+          ? "border-blue-400 ring-4 ring-blue-600/15" : "border-slate-200"}`}>
         {over && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex animate-fade-in items-center justify-center rounded-2xl bg-fuchsia-50/80 text-sm font-medium text-fuchsia-700 backdrop-blur-[1px]">
+          <div className="pointer-events-none absolute inset-0 z-10 flex animate-fade-in items-center justify-center rounded-2xl bg-blue-50/80 text-sm font-medium text-blue-700 backdrop-blur-[1px]">
             Drop to attach
           </div>
         )}
@@ -131,7 +131,7 @@ export function Composer({
           {tools}
           <span className="ml-auto mr-2 hidden text-xs text-slate-400 sm:inline">{bad ? <span className="text-red-600">PDF or DOCX under 5 MB only.</span> : hint}</span>
           <button type="button" onClick={onSubmit} disabled={!canSubmit || pending} aria-label={submitLabel} title={submitLabel}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-indigo-500 text-white shadow-md shadow-fuchsia-500/25 transition hover:scale-105 disabled:scale-100 disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none dark:disabled:from-slate-300 dark:disabled:to-slate-300">
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 text-white shadow-md shadow-blue-600/25 transition hover:scale-105 disabled:scale-100 disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none dark:disabled:from-slate-300 dark:disabled:to-slate-300">
             {pending ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} strokeWidth={2.25} />}
           </button>
         </div>
@@ -155,7 +155,7 @@ export function Empty({ icon: Icon, title, text, action }) {
   return (
     <div className="flex animate-fade-up flex-col items-center rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
       {Icon && (
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500/15 to-indigo-500/15 text-violet-600 dark:text-violet-300">
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-500/15 text-blue-600 dark:text-blue-300">
           <Icon size={20} />
         </span>
       )}

@@ -20,7 +20,7 @@ MAX_BYTES = 3 * 1024 * 1024
 MAX_API_BYTES = 15 * 1024 * 1024  # Ashby returns the whole board in one response
 MAX_REDIRECTS = 4
 MAX_TEXT = 20_000
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; HireloopJobReader/1.0)",
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; GetTailrdJobReader/1.0)",
            "Accept": "text/html,application/json;q=0.9,*/*;q=0.8"}
 
 

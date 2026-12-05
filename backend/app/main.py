@@ -28,7 +28,7 @@ async def lifespan(_: FastAPI):
         thread.join(timeout=5)
 
 
-app = FastAPI(title="Hireloop API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="GetTailrd API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -56,4 +56,4 @@ app.include_router(applications.router, prefix=API_PREFIX)
 @app.get("/", include_in_schema=False)
 def root() -> dict:
     """Friendly answer for anyone opening the bare URL. The API lives under /api/v1."""
-    return {"name": "Hireloop API", "docs": "/docs", "health": f"{API_PREFIX}/health"}
+    return {"name": "GetTailrd API", "docs": "/docs", "health": f"{API_PREFIX}/health"}

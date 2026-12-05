@@ -11,6 +11,7 @@ import { useMe } from "../hooks/useMe.js";
 import { useProfile } from "../hooks/useProfile.js";
 import { useTheme } from "../theme.js";
 import Avatar from "./Avatar.jsx";
+import { Logo } from "./Brand.jsx";
 
 const GROUPS = [
   { items: [{ to: "/", label: "Home", icon: Home, end: true, badge: "due" }] },
@@ -55,7 +56,10 @@ function Sidebar({ collapsed, onToggle, onNavigate }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between gap-2"} px-1 pt-1`}>
+      <NavLink to="/" onClick={onNavigate} className={`mb-3 flex items-center rounded-lg px-2 py-1.5 ${collapsed ? "justify-center px-0" : ""}`} title="GetTailrd home">
+        <Logo size={collapsed ? 26 : 24} iconOnly={collapsed} />
+      </NavLink>
+      <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between gap-2"} px-1`}>
         <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 items-center gap-2.5 rounded-lg p-1 hover:bg-slate-200/50" title={name}>
           <Avatar name={name} size={30} />
           {!collapsed && (
@@ -168,7 +172,7 @@ export default function Layout() {
       {/* phones: top bar + drawer */}
       <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-surface px-3 py-2 md:hidden">
         <button onClick={() => setDrawer(true)} aria-label="Open menu" className="rounded-md p-2 text-slate-600 hover:bg-slate-100"><Menu size={20} /></button>
-        <span className="font-semibold text-slate-900">Hireloop</span>
+        <Logo size={24} />
       </header>
       {drawer && (
         <div className="fixed inset-0 z-40 md:hidden">
@@ -185,7 +189,7 @@ export default function Layout() {
       </aside>
       <div className="min-w-0 flex-1 md:py-2 md:pr-2">
         <div className="min-h-[calc(100vh-3.5rem)] bg-surface md:h-full md:min-h-0 md:overflow-y-auto md:rounded-xl md:border md:border-slate-200/80 md:shadow-sm">
-          <Outlet />
+          <div key={location.pathname} className="animate-fade-in"><Outlet /></div>
         </div>
       </div>
     </div>

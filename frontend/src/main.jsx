@@ -12,7 +12,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } 
 function SetupMissing() {
   return (
     <main className="mx-auto max-w-3xl p-8 font-sans text-slate-800">
-      <h1 className="text-2xl font-medium">Hireloop: setup needed</h1>
+      <h1 className="text-2xl font-medium">GetTailrd: setup needed</h1>
       <p className="mt-2">
         Fill in <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{" "}
         <code>frontend/.env</code> (Supabase → Project Settings → API), then restart{" "}

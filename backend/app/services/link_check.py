@@ -12,7 +12,7 @@ import httpx
 TIMEOUT = httpx.Timeout(6.0, connect=4.0)
 MAX_REDIRECTS = 4
 MAX_LINKS = 25
-HEADERS = {"User-Agent": "HireloopLinkCheck/1.0"}
+HEADERS = {"User-Agent": "GetTailrdLinkCheck/1.0"}
 
 # Sites that block bots but whose links are fine if well-formed (we can't verify them by fetching).
 BOT_BLOCKING_HOSTS = ("linkedin.com",)

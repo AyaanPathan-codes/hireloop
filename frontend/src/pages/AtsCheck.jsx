@@ -16,17 +16,17 @@ function Scanning({ withJob }) {
   useEffect(() => { const t = setInterval(() => setI((x) => Math.min(x + 1, steps.length - 1)), 900); return () => clearInterval(t); }, [steps.length]);
   return (
     <div className="flex animate-fade-in flex-col items-center py-10">
-      <div className="relative h-44 w-36 overflow-hidden rounded-xl border border-slate-200 bg-surface p-4 shadow-lg shadow-violet-500/10">
+      <div className="relative h-44 w-36 overflow-hidden rounded-xl border border-slate-200 bg-surface p-4 shadow-lg shadow-blue-500/10">
         {[70, 45, 0, 90, 80, 85, 0, 60, 88, 75].map((w, k) => (
           <div key={k} className={`mb-2 h-1.5 rounded-full ${w ? "bg-slate-200" : "bg-transparent"}`} style={{ width: `${w}%` }} />
         ))}
-        <div className="absolute inset-x-0 h-10 animate-scan bg-gradient-to-b from-transparent via-fuchsia-500/25 to-transparent">
-          <div className="absolute inset-x-0 top-1/2 h-px bg-fuchsia-500/70" />
+        <div className="absolute inset-x-0 h-10 animate-scan bg-gradient-to-b from-transparent via-blue-600/25 to-transparent">
+          <div className="absolute inset-x-0 top-1/2 h-px bg-blue-600/70" />
         </div>
       </div>
       <p key={i} className="mt-5 animate-fade-up text-sm font-medium text-slate-800">{steps[i]}…</p>
       <div className="mt-3 flex gap-1.5">
-        {steps.map((s, k) => <span key={s} className={`h-1.5 rounded-full transition-all ${k <= i ? "w-5 bg-violet-500" : "w-1.5 bg-slate-200"}`} />)}
+        {steps.map((s, k) => <span key={s} className={`h-1.5 rounded-full transition-all ${k <= i ? "w-5 bg-blue-500" : "w-1.5 bg-slate-200"}`} />)}
       </div>
     </div>
   );
@@ -59,7 +59,7 @@ export default function AtsCheck() {
       {!r && !check.isPending && (
         <div className="mx-auto max-w-2xl pt-4">
           <div className="text-center">
-            <h2 className="bg-gradient-to-r from-fuchsia-500 via-violet-500 to-indigo-500 bg-clip-text text-2xl font-semibold tracking-tight text-transparent">
+            <h2 className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 bg-clip-text text-2xl font-semibold tracking-tight text-transparent">
               How does an ATS see your resume?
             </h2>
             <p className="mt-1 text-[13px] text-slate-500">Attach it or paste it. Add the job description for the full, keyword-matched score.</p>
@@ -106,7 +106,7 @@ export default function AtsCheck() {
               [Briefcase, "Job keywords", "Add a job and see which of its skills are missing or misspelt."],
             ].map(([Icon, t, d], i) => (
               <div key={t} className="animate-fade-up rounded-xl border border-slate-200 p-3.5" style={{ animationDelay: `${120 + i * 60}ms` }}>
-                <Icon size={16} className="text-violet-500" />
+                <Icon size={16} className="text-blue-500" />
                 <p className="mt-2 text-[13px] font-medium text-slate-800">{t}</p>
                 <p className="mt-0.5 text-xs text-slate-500">{d}</p>
               </div>
@@ -125,10 +125,10 @@ export default function AtsCheck() {
           </div>
           <AtsReport ats={r} withJob={r.with_job} jobTitle={r.job_title} />
           <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-surface p-5">
-            <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-fuchsia-500/15 blur-3xl" />
+            <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-blue-600/15 blur-3xl" />
             <div className="relative flex flex-wrap items-center gap-4">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900">Let Hireloop fix it for you</p>
+                <p className="text-sm font-semibold text-slate-900">Let GetTailrd fix it for you</p>
                 <p className="text-[13px] text-slate-500">
                   {r.with_job ? "Get a resume in this job's words, with stronger bullets. Nothing you haven't done is added."
                     : "Get a clean, ATS-friendly resume with stronger bullets. Nothing you haven't done is added."}

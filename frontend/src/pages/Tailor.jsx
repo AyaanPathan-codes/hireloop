@@ -79,7 +79,7 @@ export default function Tailor() {
         <section className="order-2 md:order-1">
           {d.status === "building" && (
             <div className="flex h-96 flex-col items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-500">
-              <Loader2 size={22} className="mb-3 animate-spin text-violet-500" />
+              <Loader2 size={22} className="mb-3 animate-spin text-blue-500" />
               <span className="font-medium text-slate-800">Tailoring your resume…</span>
               <span className="mt-1 text-xs">Ranking your bullets for this job and fitting it to {d.pages_requested} page{d.pages_requested > 1 ? "s" : ""}.</span>
             </div>

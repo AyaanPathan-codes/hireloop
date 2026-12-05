@@ -1,24 +1,13 @@
 import { ArrowLeft, ArrowRight, Check, Loader2, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Segmented, btn, field } from "../components/ui.jsx";
 import { useAuth } from "./AuthProvider.jsx";
 import { supabase } from "./supabase.js";
+import { Link } from "react-router-dom";
+import { Logo } from "../components/Brand.jsx";
 
 const RESEND_AFTER = 60; // seconds; Supabase allows one code per email per minute
-
-export function Logo({ className = "" }) {
-  return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-fuchsia-500 to-indigo-500 shadow-md shadow-fuchsia-500/25">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-          <path d="M8 7a5 5 0 1 0 0 10c3 0 5-3.5 8-6.5" /><path d="M16 17a5 5 0 1 0 0-10c-1.4 0-2.6.7-3.6 1.6" />
-        </svg>
-      </span>
-      <span className="text-[15px] font-semibold tracking-tight">Hireloop</span>
-    </span>
-  );
-}
 
 function GoogleIcon() {
   return (
@@ -70,11 +59,11 @@ function explain(err, mode) {
   return err?.message || "Something went wrong. Try again.";
 }
 
-// The dark side panel: what Hireloop does, with a small picture of it (no made-up numbers).
+// The dark side panel: what GetTailrd does, with a small picture of it (no made-up numbers).
 function Showcase() {
   return (
     <div className="relative hidden h-full overflow-hidden rounded-[2rem] bg-[#0b0b10] p-10 text-white lg:flex lg:flex-col">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-fuchsia-600/30 blur-[90px]" />
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-blue-700/30 blur-[90px]" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-indigo-600/30 blur-[90px]" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: "linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)", backgroundSize: "48px 48px",
@@ -88,7 +77,7 @@ function Showcase() {
             <svg viewBox="0 0 64 64" className="h-14 w-14 -rotate-90">
               <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="6" />
               <circle cx="32" cy="32" r="26" fill="none" stroke="url(#g)" strokeWidth="6" strokeLinecap="round" strokeDasharray="163" strokeDashoffset="26" />
-              <defs><linearGradient id="g"><stop offset="0" stopColor="#d946ef" /><stop offset="1" stopColor="#6366f1" /></linearGradient></defs>
+              <defs><linearGradient id="g"><stop offset="0" stopColor="#0b5bd3" /><stop offset="1" stopColor="#38bdf8" /></linearGradient></defs>
             </svg>
             <div>
               <p className="text-2xl font-semibold tabular-nums">84</p>
@@ -115,7 +104,7 @@ function Showcase() {
       <div className="relative mt-8">
         <h2 className="text-3xl font-semibold leading-tight tracking-tight">
           A resume in every job's<br />
-          <span className="bg-gradient-to-r from-fuchsia-400 to-indigo-400 bg-clip-text text-transparent">own words.</span>
+          <span className="bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">own words.</span>
         </h2>
         <p className="mt-3 max-w-md text-sm leading-relaxed text-white/60">
           Paste a job, get an ATS-friendly resume tailored to it, see exactly what to fix, and track every
@@ -137,7 +126,8 @@ function Showcase() {
 // and whether a new email may create an account.
 export default function LoginPage() {
   const { session } = useAuth();
-  const [mode, setMode] = useState("signin"); // signin | signup
+  const location = useLocation();
+  const [mode, setMode] = useState(location.state?.mode === "signup" ? "signup" : "signin"); // signin | signup
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -177,7 +167,7 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen grid-cols-1 bg-canvas p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-3">
       <main className="flex min-w-0 flex-col rounded-[2rem] bg-surface px-6 py-8 sm:px-12">
-        <Logo className="text-slate-900" />
+        <Link to="/" className="self-start"><Logo /></Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
           {!sentTo ? (
             <div key={mode} className="animate-fade-up">
@@ -210,7 +200,7 @@ export default function LoginPage() {
                 </button>
               </form>
               <p className="mt-4 text-center text-[13px] text-slate-500">
-                {signup ? "Already have an account? " : "New to Hireloop? "}
+                {signup ? "Already have an account? " : "New to GetTailrd? "}
                 <button onClick={() => { setMode(signup ? "signin" : "signup"); setError(""); }} className="font-medium text-slate-900 hover:underline">
                   {signup ? "Sign in" : "Create an account"}
                 </button>
@@ -221,7 +211,7 @@ export default function LoginPage() {
               <button onClick={() => { setSentTo(""); setError(""); }} className="mb-6 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900">
                 <ArrowLeft size={14} /> Use a different email
               </button>
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500/15 to-indigo-500/15 text-violet-600 dark:text-violet-300">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-500/15 text-blue-600 dark:text-blue-300">
                 <Mail size={20} />
               </span>
               <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Check your email</h1>
@@ -244,7 +234,7 @@ export default function LoginPage() {
           {error && <p role="alert" className="mt-4 animate-fade-in rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
         </div>
         <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
-          <ShieldCheck size={13} /> We never post anything or share your resume.
+          <ShieldCheck size={13} /> We never post anything or share your resume. <Link to="/privacy" className="underline-offset-2 hover:text-slate-600 hover:underline">Privacy</Link>
         </p>
       </main>
       <Showcase />

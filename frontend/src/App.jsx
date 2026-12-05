@@ -12,11 +12,13 @@ import Tailor from "./pages/Tailor.jsx";
 import Resumes from "./pages/Resumes.jsx";
 import AtsCheck from "./pages/AtsCheck.jsx";
 import AtsResume from "./pages/AtsResume.jsx";
+import Privacy from "./pages/Privacy.jsx";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route
         element={
           <ProtectedRoute>

@@ -340,6 +340,11 @@ def adzuna_enabled(s: Settings) -> bool:
 
 def fetch_all_task(payload: dict, db: Session) -> dict:
     """Fan out: one task per board, so a failing board doesn't stop the others."""
+    # Adzuna jobs not seen for 3 weeks are closed, even while Adzuna fetching is paused.
+    db.execute(update(Job).where(Job.source == "adzuna", Job.closed_at.is_(None),
+                                 Job.fetched_at < datetime.now(timezone.utc) - ADZUNA_CLOSE_AFTER)
+               .values(closed_at=datetime.now(timezone.utc)).execution_options(synchronize_session=False))
+    db.commit()
     for platform, token, company in BOARDS:
         job_queue.enqueue(db, "fetch_board", {"platform": platform, "token": token, "company": company})
     s = get_settings()

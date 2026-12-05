@@ -6,8 +6,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Select, func, literal_column, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, case, exists, func, literal_column, or_, select, text
+from sqlalchemy.orm import Session, aliased
 
 from app.models import Job, JobAnalysis, JobSkill, User
 from app.schemas.job import ExtractedJob, FitOut, JobBasicsIn, SkillMatchResult, JobDetail, JobPage, JobSkillOut, JobSummary, ManualJobIn
@@ -27,6 +27,26 @@ CITIES = {
     "remote": ["remote", "work from home", "wfh"],
 }
 LEVELS = ("fresher", "junior", "mid", "senior", "unknown")
+ADZUNA_DAYS_BEHIND = 2  # Adzuna posts are previews: list them as if 2 days older than full posts
+
+
+def _feed_order(db: Session):
+    """Newest first, with Adzuna jobs ranked as if ADZUNA_DAYS_BEHIND days older."""
+    when = func.coalesce(Job.posted_at, Job.created_at)
+    if db.bind.dialect.name == "postgresql":
+        older = when - text(f"interval '{ADZUNA_DAYS_BEHIND} days'")
+    else:  # SQLite (tests)
+        older = func.datetime(when, f"-{ADZUNA_DAYS_BEHIND} days")
+        when = func.datetime(when)
+    return case((Job.source == "adzuna", older), else_=when).desc()
+
+
+def _not_duplicate_of_full_post():
+    """Hide an Adzuna job when a company board lists the same job (same company and title)."""
+    full = aliased(Job)
+    return or_(Job.source != "adzuna", ~exists().where(
+        full.source.not_in(("adzuna", "manual")), full.closed_at.is_(None),
+        func.lower(full.company) == func.lower(Job.company), func.lower(full.title) == func.lower(Job.title)))
 
 
 def description_hash(text: str) -> str:
@@ -320,7 +340,8 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
         since = datetime.now(timezone.utc) - timedelta(days=posted_within)
         stmt = stmt.where(func.coalesce(Job.posted_at, Job.created_at) >= since)
     q = (q or "").strip()[:200]
-    newest = func.coalesce(Job.posted_at, Job.created_at).desc()
+    stmt = stmt.where(_not_duplicate_of_full_post())
+    newest = _feed_order(db)
     if q and db.bind.dialect.name == "postgresql":
         query = func.websearch_to_tsquery("english", q)
         vector = literal_column("jobs.search_vector")

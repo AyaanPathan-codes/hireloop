@@ -6,6 +6,7 @@ the user has. Which skills the user has is decided in services/matching.py (rule
 from dataclasses import dataclass, field
 
 GOOD, STRETCH, NOT_YET = "Good fit", "Stretch: worth applying", "Not for you yet"
+UNKNOWN = "Not enough info"  # the post names no skills and no years: nothing to compare
 
 
 @dataclass
@@ -21,6 +22,8 @@ def compute(user_years: float | None, job_min: float | None, required: list[list
     """`required` is one list per requirement of [(display_name, status)], status have | ask | gap.
     A list with several entries is a set of alternatives ("Java or Go"): any one of them meets it.
     A requirement to confirm (`ask`) counts half."""
+    if not required and job_min is None:
+        return Fit(UNKNOWN, ["The post doesn't list required skills or experience, so we can't match it yet."])
     years = float(user_years or 0)
     have, missing, ask = [], [], []
     for group in required:

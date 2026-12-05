@@ -12,6 +12,7 @@ const FIT = {
   "Good fit": "bg-emerald-600 text-white",
   "Stretch: worth applying": "bg-amber-500 text-white",
   "Not for you yet": "bg-slate-200 text-slate-700",
+  "Not enough info": "bg-slate-50 text-slate-500 ring-1 ring-inset ring-slate-200",
 };
 
 const pill = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium";

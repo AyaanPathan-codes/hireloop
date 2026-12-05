@@ -194,3 +194,9 @@ def test_edit_title_company_city(client, auth, make_token, fake_llm):
     assert job["experience_label"] == "fresher"  # "0-1 years" in the text still wins over "Senior"
     other = {"Authorization": f"Bearer {make_token(sub=OTHER)}"}
     assert client.patch(f"/api/v1/jobs/{jid}", json={"title": "x"}, headers=other).status_code == 404
+
+
+def test_post_with_no_skills_or_years_gets_no_fit_label():
+    f = fit.compute(0, None, [])
+    assert f.label == fit.UNKNOWN and f.reasons
+    assert fit.compute(0, 0, []).label == fit.GOOD  # "0 years" is information: fresher job

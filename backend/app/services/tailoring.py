@@ -403,7 +403,7 @@ def sources(db: Session, user: User) -> list[dict]:
                         .order_by(Resume.created_at.desc()).limit(30)):
         out.append({"id": f"resume:{r.id}", "name": r.filename or "Imported resume", "created_at": r.created_at})
     for tr in db.scalars(select(TailoredResume).where(TailoredResume.user_id == user.id)
-                         .order_by(TailoredResume.created_at.desc()).limit(50)):
+                         .order_by(TailoredResume.created_at.desc()).limit(50)):  # deleted ones too: the upload is kept
         lj = tr.layout_json or {}
         if lj.get("source") == "upload" and lj.get("upload_path"):
             out.append({"id": f"upload:{tr.id}", "name": lj.get("filename") or "Uploaded resume",
@@ -512,7 +512,8 @@ def _upload_profile(db: Session, user: User, tr: TailoredResume, payload: dict) 
 
 
 def get_own(db: Session, user: User, tr_id: uuid.UUID) -> TailoredResume:
-    tr = db.scalar(select(TailoredResume).where(TailoredResume.id == tr_id, TailoredResume.user_id == user.id))
+    tr = db.scalar(select(TailoredResume).where(TailoredResume.id == tr_id, TailoredResume.user_id == user.id,
+                                                TailoredResume.deleted_at.is_(None)))
     if tr is None:
         raise AppError("NOT_FOUND", "Tailored resume not found.", 404)
     return tr
@@ -546,7 +547,7 @@ def rebuild(db: Session, user: User, tr_id: uuid.UUID, pages: int | None, restor
 
 
 def list_own(db: Session, user: User, job_id: uuid.UUID | None) -> list[TailoredResume]:
-    stmt = select(TailoredResume).where(TailoredResume.user_id == user.id)
+    stmt = select(TailoredResume).where(TailoredResume.user_id == user.id, TailoredResume.deleted_at.is_(None))
     if job_id:
         stmt = stmt.where(TailoredResume.job_id == job_id)
     return list(db.scalars(stmt.order_by(TailoredResume.created_at.desc()).limit(50)))
@@ -592,6 +593,20 @@ def cleanup_files(db: Session, now: datetime | None = None) -> int:
         tr.pdf_path = tr.tex_path = tr.files_until = None
     db.commit()
     return len(rows)
+
+
+def delete(db: Session, user: User, tr_id: uuid.UUID) -> None:
+    """The user deletes a generated resume: files and content go; an uploaded source file is kept.
+    Still counts towards this month's free resumes (otherwise deleting would give them back)."""
+    tr = get_own(db, user, tr_id)
+    if tr.status == "building":
+        raise AppError("BUSY", "This resume is still being built. Delete it when it's done.", 409)
+    storage.delete([tr.pdf_path, tr.tex_path])
+    lj = tr.layout_json or {}
+    tr.layout_json = {k: lj[k] for k in _SOURCE_KEYS if k in lj}  # the upload stays reusable
+    tr.pdf_path = tr.tex_path = tr.files_until = None
+    tr.deleted_at = datetime.now(timezone.utc)
+    db.commit()
 
 
 def download_url(db: Session, user: User, tr_id: uuid.UUID, fmt: str, api_base: str, inline: bool) -> str:

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
+import { deleteTailor, downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
 export default function Tailor() {
@@ -38,6 +38,14 @@ export default function Tailor() {
       qc.invalidateQueries({ queryKey: ["tailors"] });
       if (next.id !== id) navigate(`/tailor/${next.id}`);
       else qc.setQueryData(["tailor", id], next);
+    },
+  });
+  const [sureDelete, setSureDelete] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => deleteTailor(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tailors"] });
+      navigate("/resumes");
     },
   });
   const download = async (format) => {
@@ -98,6 +106,12 @@ export default function Tailor() {
                 Download LaTeX (.tex)
               </button>
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
+              <button type="button" disabled={remove.isPending}
+                onClick={() => { if (sureDelete) remove.mutate(); else { setSureDelete(true); setTimeout(() => setSureDelete(false), 4000); } }}
+                className={`mt-3 w-full rounded-md px-4 py-1.5 text-xs font-medium ${sureDelete ? "bg-red-600 text-white hover:bg-red-700" : "text-slate-400 hover:bg-red-50 hover:text-red-600"}`}>
+                {sureDelete ? "Sure? Delete this resume" : "Delete this resume"}
+              </button>
+              {remove.isError && <p className="mt-1 text-xs text-red-600">{remove.error.message}</p>}
             </div>
           )}
 

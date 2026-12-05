@@ -498,3 +498,33 @@ def test_rewrite_cannot_claim_a_new_result():
     o3 = "Configured CI/CD pipelines, cutting release time from 15 minutes to 7 minutes"
     ok3 = "Cut release time from 15 minutes to 7 minutes by configuring CI/CD pipelines"
     assert s(o3, ok3, set()) == ok3
+
+
+def test_delete_generated_resume(client, auth, db_session, fake):
+    import io
+    import uuid as _uuid
+    import docx
+    jid = setup_job(client, auth, db_session)
+    d = docx.Document()
+    d.add_paragraph("Asha R. Data Intern at Beta. Cleaned 2 million rows with Pandas. " * 5)
+    buf = io.BytesIO()
+    d.save(buf)
+    t = client.post("/api/v1/tailor/upload", data={"job_id": jid}, headers=auth,
+                    files={"file": ("mine.docx", buf.getvalue(), "application/octet-stream")}).json()
+    run_all(db_session)
+    s = db_session()
+    tr = s.get(TailoredResume, _uuid.UUID(t["id"]))
+    pdf, upload = tr.pdf_path, tr.layout_json["upload_path"]
+    used = client.get("/api/v1/tailor/quota", headers=auth).json()["used"]
+
+    assert client.delete(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 204
+    assert client.get(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/tailor/{t['id']}/download?format=pdf", headers=auth).status_code == 404
+    assert all(x["id"] != t["id"] for x in client.get("/api/v1/tailor", headers=auth).json())
+    assert client.get("/api/v1/tailor/quota", headers=auth).json()["used"] == used  # no free resume back
+    s.refresh(tr)
+    assert not storage._local(pdf).exists() and "content" not in tr.layout_json  # generated stuff gone
+    assert storage._local(upload).exists()  # the user's upload is kept and still offered
+    assert [x["name"] for x in client.get("/api/v1/tailor/sources", headers=auth).json()] == ["mine.docx"]
+    assert client.delete(f"/api/v1/tailor/{t['id']}", headers=auth).status_code == 404
+    assert client.delete(f"/api/v1/tailor/{_uuid.uuid4()}", headers=auth).status_code == 404

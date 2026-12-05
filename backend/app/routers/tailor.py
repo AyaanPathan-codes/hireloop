@@ -76,6 +76,12 @@ async def quick(job_description: str = Form("", max_length=20_000), job_title: s
     return _out(db, tr, u)
 
 
+@router.delete("/{tr_id}", status_code=204)
+def remove(tr_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Delete a generated resume (not the uploaded file it came from)."""
+    svc.delete(db, ensure_user(db, user.id, user.email), _uuid(tr_id))
+
+
 @router.get("/sources", response_model=list[SourceOut])
 def sources(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """Resumes to tailor from besides the profile: imported files and earlier uploads."""

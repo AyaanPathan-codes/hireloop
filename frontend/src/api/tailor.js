@@ -29,3 +29,4 @@ export const quickTailor = ({ jobDescription, jobTitle, company, source, file, p
   body.append("pages", String(pages));
   return api("/tailor/quick", { method: "POST", body });
 };
+export const deleteTailor = (id) => api(`/tailor/${id}`, { method: "DELETE" });

@@ -202,6 +202,7 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `POST /tailor/{id}/rebuild` (changed content, or a different page count, does not charge again if it's the same tailored resume within 24 hours)
 - `GET /tailor/{id}/download?format=pdf|tex` returns a signed URL
 - `POST /tailor/upload` (multipart: job_id, pages, file): tailor an uploaded PDF/DOCX for one job; the profile is not changed
+- `DELETE /tailor/{id}`: delete a generated resume (soft: `deleted_at` set, files and content wiped, hidden everywhere; the row stays so it still counts toward the monthly free quota; an uploaded source file is kept)
 - `GET /tailor/sources`: imported resumes and earlier uploads; `POST /tailor` takes `source: "resume:<id>"|"upload:<id>"` to reuse one (already read, no AI call)
 - `POST /tailor/quick` (multipart: job_description optional, job_title, company, source or file, pages): the "ATS resume" page. A pasted description becomes a manual job (read inside the build if the worker hasn't yet); none = a general ATS-friendly resume (`tailored_resumes.job_id` null)
 - `POST /ats/check` (paste or upload a resume, optional job description): ATS score with fixes, nothing stored. Scores use `services/ats.py` (rule-based); job detail and tailored resumes carry `ats` / `ats_before` / `ats_after`

@@ -24,6 +24,9 @@ class TailoredResume(Timestamped, Base):
     # Generated files are not kept: pdf_path/tex_path are a cache deleted after this time and rebuilt from
     # layout_json["content"] when the user opens the resume again.
     files_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    # Deleted by the user: hidden everywhere, content and files wiped; the row stays only so the monthly
+    # free count can't be reset by deleting.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     pages: Mapped[int] = mapped_column(Integer, default=1)  # asked for: 1 or 2
     # {"pinned": [bullet ids put back by the user], "cut": [...], "rewrites": {...}, "pages": n, "warning": ..}
     layout_json: Mapped[dict | None] = mapped_column(JsonB)

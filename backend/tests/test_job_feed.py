@@ -56,8 +56,46 @@ def test_adzuna_pages(monkeypatch):
              "redirect_url": "https://adzuna/x", "created": "2026-12-04T08:00:00Z"} for i in range(n)]})
     s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=4)
     monkeypatch.setattr(job_fetcher, "ADZUNA_SEARCHES", [{}])
-    jobs = fetch_adzuna(s, transport=httpx.MockTransport(handler))
-    assert len(jobs) == 53 and pages == ["1", "2"]  # stops at the first short page
+    run = fetch_adzuna(s, transport=httpx.MockTransport(handler))
+    assert len(run.postings) == 53 and pages == ["1", "2"] and run.calls == 2  # stops at the first short page
+
+
+def full_page(req):
+    return httpx.Response(200, json={"results": [
+        {"id": f"{req.url.path}-{i}", "title": "Java Developer", "description": "Java, Spring Boot. " * 5}
+        for i in range(50)]})
+
+
+def test_adzuna_never_exceeds_max_calls():
+    s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=5)
+    run = fetch_adzuna(s, transport=httpx.MockTransport(full_page), max_calls=3)
+    assert (run.calls, run.stopped, len(run.postings)) == (3, "budget", 150)
+
+
+@pytest.mark.parametrize("status,reason", [(429, "rate_limited"), (401, "auth")])
+def test_adzuna_stops_without_retry_on_limit_or_bad_key(status, reason):
+    s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=5)
+    run = fetch_adzuna(s, transport=httpx.MockTransport(lambda req: httpx.Response(status)))
+    assert (run.calls, run.stopped, run.postings) == (1, reason, [])
+
+
+def test_adzuna_monthly_cap_and_daily_interval(db_session, monkeypatch):
+    s = Settings(adzuna_app_id="id", adzuna_app_key="key", adzuna_pages=2, adzuna_max_calls_per_month=5)
+    monkeypatch.setattr(job_fetcher, "get_settings", lambda: s)
+    calls = []
+    monkeypatch.setattr(job_fetcher, "fetch_adzuna", lambda st, max_calls=None: calls.append(max_calls) or
+                        job_fetcher.AdzunaRun([], min(4, max_calls), "budget" if max_calls < 4 else None))
+    monkeypatch.setattr(job_fetcher, "BOARDS", [])
+    db = db_session()
+
+    assert job_fetcher.fetch_all_task({}, db)["adzuna"] is True
+    assert job_fetcher.fetch_all_task({}, db)["adzuna"] is False  # once a day
+    job_queue.run_one(db, HANDLERS)  # uses 4 of 5
+    job_queue.enqueue(db, "fetch_adzuna", {})
+    job_queue.run_one(db, HANDLERS)  # only 1 left
+    job_queue.enqueue(db, "fetch_adzuna", {})
+    job_queue.run_one(db, HANDLERS)  # cap reached: no call at all
+    assert calls == [5, 1] and job_fetcher.adzuna_calls_this_month(db) == 5
 
 
 def posting(i, desc="Backend Engineer, Python and SQL. Freshers welcome, 0-1 years of experience.", title="Backend Engineer"):

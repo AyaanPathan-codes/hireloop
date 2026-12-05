@@ -115,16 +115,33 @@ def fetch_board(platform: str, token: str, company: str,
         return PLATFORMS[platform](client, token, company)
 
 
-def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = None) -> list[Posting]:
-    """IT jobs in India from the last week. Adzuna gives a snippet of the description, not all of it."""
-    out = []
+@dataclass
+class AdzunaRun:
+    postings: list[Posting]
+    calls: int  # requests made: they count against the plan's allowance
+    stopped: str | None = None  # why we stopped early: "budget", "rate_limited", "auth"
+
+
+def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = None,
+                 max_calls: int | None = None) -> AdzunaRun:
+    """IT jobs in India from the last week. Adzuna gives a snippet of the description, not all of it.
+    Never makes more than `max_calls` requests; stops (no retry) when Adzuna says the limit is reached."""
+    run = AdzunaRun([], 0)
+    out = run.postings
     with httpx.Client(timeout=TIMEOUT, headers=HEADERS, transport=transport) as client:
         for extra in ADZUNA_SEARCHES:
             for page in range(1, settings.adzuna_pages + 1):
+                if max_calls is not None and run.calls >= max_calls:
+                    run.stopped = "budget"
+                    return run
+                run.calls += 1
                 res = client.get(f"https://api.adzuna.com/v1/api/jobs/in/search/{page}", params={
                     "app_id": settings.adzuna_app_id, "app_key": settings.adzuna_app_key,
                     "results_per_page": 50, "category": "it-jobs", "max_days_old": 7, "sort_by": "date", **extra,
                 })
+                if res.status_code in (401, 403, 429):  # bad key or allowance used up: don't retry
+                    run.stopped = "rate_limited" if res.status_code == 429 else "auth"
+                    return run
                 res.raise_for_status()
                 results = res.json().get("results", [])
                 for j in results:
@@ -134,7 +151,7 @@ def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = Non
                                        html_to_text(j.get("description") or ""), _ts(j.get("created"))))
                 if len(results) < 50:
                     break
-    return out
+    return run
 
 
 def _clip(v: str | None, n: int) -> str | None:
@@ -196,10 +213,28 @@ def fetch_all_task(payload: dict, db: Session) -> dict:
     """Fan out: one task per board, so a failing board doesn't stop the others."""
     for platform, token, company in BOARDS:
         job_queue.enqueue(db, "fetch_board", {"platform": platform, "token": token, "company": company})
-    adzuna = adzuna_enabled(get_settings())
+    s = get_settings()
+    adzuna = adzuna_enabled(s) and _since_last(db, "fetch_adzuna") >= timedelta(hours=s.adzuna_interval_hours)
     if adzuna:
         job_queue.enqueue(db, "fetch_adzuna", {})
     return {"boards": len(BOARDS), "adzuna": adzuna}
+
+
+def _since_last(db: Session, task_type: str) -> timedelta:
+    last = db.scalar(select(BackgroundJob.created_at).where(BackgroundJob.type == task_type)
+                     .order_by(BackgroundJob.created_at.desc()).limit(1))
+    if last is None:
+        return timedelta.max
+    if last.tzinfo is None:  # SQLite (tests) returns naive datetimes
+        last = last.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - last
+
+
+def adzuna_calls_this_month(db: Session) -> int:
+    start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    results = db.scalars(select(BackgroundJob.result).where(BackgroundJob.type == "fetch_adzuna",
+                                                           BackgroundJob.created_at >= start))
+    return sum(int((r or {}).get("calls", 0)) for r in results)
 
 
 def fetch_board_task(payload: dict, db: Session) -> dict:
@@ -210,9 +245,16 @@ def fetch_board_task(payload: dict, db: Session) -> dict:
 
 
 def fetch_adzuna_task(payload: dict, db: Session) -> dict:
-    counts = save(db, fetch_adzuna(get_settings()))
-    log.info("fetched adzuna: %s", counts)
-    return counts
+    s = get_settings()
+    left = s.adzuna_max_calls_per_month - adzuna_calls_this_month(db)
+    if left <= 0:
+        log.info("adzuna skipped: monthly call cap reached")
+        return {"calls": 0, "stopped": "monthly_cap"}
+    run = fetch_adzuna(s, max_calls=left)
+    counts = save(db, run.postings) if run.postings else {"new": 0, "updated": 0, "closed": 0}
+    result = {**counts, "calls": run.calls, "stopped": run.stopped}
+    log.info("fetched adzuna: %s", result)
+    return result
 
 
 def schedule_if_due(db: Session, settings: Settings | None = None) -> bool:

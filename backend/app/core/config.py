@@ -32,7 +32,11 @@ class Settings(BaseSettings):
     job_fetch_interval_hours: float = 6
     adzuna_app_id: str = ""
     adzuna_app_key: str = ""
-    adzuna_pages: int = 4  # 50 jobs per page; keep well under the free plan's daily calls
+    # The free Adzuna plan has a small call allowance: one run a day, 2 searches x 2 pages = 4 calls,
+    # and a hard monthly cap counted in background_jobs.
+    adzuna_pages: int = 2  # per search, 50 jobs per page
+    adzuna_interval_hours: float = 24
+    adzuna_max_calls_per_month: int = 100
 
     # File storage. Without a service role key, files go to a local folder (dev only).
     supabase_service_role_key: str = ""

@@ -2,9 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { jobFromUrl, pasteJob } from "../api/jobs.js";
+import { ClipboardPaste } from "lucide-react";
+import { Page } from "../components/ui.jsx";
 
-const input = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
-const primary = "rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
+const input = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
+const primary = "rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50";
 const MAX = 20000;
 const isUrl = (s) => /^https?:\/\/\S+\.\S+/i.test(s.trim());
 // Sites that don't allow apps to read their pages: the user copies the text instead (same list as the server).
@@ -68,15 +70,12 @@ export default function JobNew() {
   const textErrors = fromText.error?.status === 422 ? fromText.error.details?.errors ?? [] : [];
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <Link to="/jobs" className="text-sm text-slate-500 hover:text-slate-800">← Jobs</Link>
-      <h1 className="mt-2 text-2xl font-medium text-slate-900">Add a job</h1>
-      <p className="mt-1 text-sm text-slate-500">We read the job, pick out the skills it asks for and show how well you match. Only you can see jobs you add.</p>
-
-      <div className="mt-6 inline-flex rounded-lg bg-slate-100 p-1 text-sm">
+    <Page icon={ClipboardPaste} title="Add a job" width="max-w-3xl" back={{ to: "/jobs", label: "Jobs" }}
+      subtitle="We read the job, pick out the skills it asks for and show how well you match. Only you can see jobs you add.">
+      <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm">
         {[["link", "Paste a link"], ["text", "Paste the text"]].map(([m, label]) => (
           <button key={m} type="button" onClick={() => { setMode(m); setNotice(null); setSite(null); }}
-            className={`rounded-md px-4 py-1.5 ${mode === m ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+            className={`rounded-md px-4 py-1.5 ${mode === m ? "bg-surface font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
             {label}
           </button>
         ))}
@@ -105,7 +104,7 @@ export default function JobNew() {
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-slate-600">Job description</span>
               <button type="button" onClick={pasteClipboard}
-                className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                 Paste from clipboard
               </button>
             </div>
@@ -135,7 +134,7 @@ export default function JobNew() {
           </button>
         </form>
       )}
-    </main>
+    </Page>
   );
 }
 

@@ -286,14 +286,41 @@ def test_ats_score_with_and_without_a_job():
     assert r.matched == ["Java", "PostgreSQL", "Spring Boot"] and r.missing == ["Kubernetes"]
     assert r.reworded == ["PostgreSQL"]  # found as "Postgres": the job's spelling is better for ATS
     by = {c.name: c for c in r.checks}
-    assert by["Job keywords"].points == round(45 * 5 / 7) and not by["Job's wording"].ok
+    assert by["Job keywords"].points == round(35 * 5 / 7) and not by["Job's wording"].ok
     assert by["Contact details"].ok and by["Standard sections"].ok and by["Measurable impact"].ok
+    assert sum(c.out_of for c in r.checks) == 100 and all(c.why for c in r.checks)
     plain = ats.score(text)
-    assert [c.name for c in plain.checks] == ["Standard sections", "Contact details", "Measurable impact", "Length"]
-    assert plain.score == 100
+    assert [c.name for c in plain.checks] == ["Standard sections", "Contact details", "Measurable impact",
+                                              "Action verbs", "Bullet length", "Clear language", "Length"]
+    assert sum(c.out_of for c in plain.checks) == 100
+    verbs = next(c for c in plain.checks if c.name == "Action verbs")
+    assert not verbs.ok and '"Built" opens 30 bullets' in verbs.fix  # the same verb every time loses points
+    assert plain.score < 100
     assert ats.score("Go developer at Google").matched == []
     assert ats.score("Built tools in Go", ats.JobTerms(["Go"])).matched == ["Go"]
     assert ats.score("Worked at Google", ats.JobTerms(["Go"])).missing == ["Go"]
+
+
+def test_ats_score_explains_what_to_fix():
+    from app.services import ats
+    text = "\n".join([
+        "Asha Rao", "a@b.com", "Education", "B.Tech CSE", "Skills", "Python, SQL", "Projects",
+        "\u2022 Responsible for the backend of a college fest website that was used by",
+        "students and staff during the fest",
+        "\u2022 Worked on a chatbot",
+        "\u2022 Built a REST API in Flask serving 1200 requests a day for the placement cell",
+        "\u2022 I am a hardworking team player",
+    ])
+    bullets = ats.bullets_of(text)
+    assert len(bullets) == 4 and bullets[0].endswith("students and staff during the fest")  # wrapped line joined
+    by = {c.name: c for c in ats.score(text).checks}
+    assert not by["Action verbs"].ok and by["Action verbs"].examples[0].startswith("Responsible for")
+    assert not by["Measurable impact"].ok and by["Measurable impact"].examples
+    assert not by["Clear language"].ok and '"hardworking"' in by["Clear language"].detail
+    assert not by["Contact details"].ok and "phone" in by["Contact details"].detail
+    assert "Worked on a chatbot (4 words)" in by["Bullet length"].examples
+    d = ats.to_dict(ats.score(text))
+    assert all(c["lost"] == c["out_of"] - c["points"] for c in d["checks"])
 
 
 def test_job_page_and_tailored_resume_show_ats(client, auth, db_session, fake):

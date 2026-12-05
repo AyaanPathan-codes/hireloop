@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useProfile, useSaveProfile } from "../hooks/useProfile.js";
 import LinkCheck from "../components/LinkCheck.jsx";
 import SkillAnswers from "../components/SkillAnswers.jsx";
+import { UserRound } from "lucide-react";
+import { Page, btn } from "../components/ui.jsx";
 import {
   AchievementsSection, CertificationsSection, CourseworkSection, PositionsSection, SkillsSection,
   extrasToForm, extrasToPayload,
 } from "../components/ProfileExtras.jsx";
 
 const inputCls =
-  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400";
+  "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:text-slate-400";
 const addBtn = "text-sm font-medium text-indigo-600 hover:text-indigo-700";
 const removeBtn = "text-sm text-red-600 hover:text-red-700";
 
@@ -131,7 +133,7 @@ function Field({ label, children }) {
 function Section({ title, children }) {
   return (
     <section className="mt-8">
-      <h2 className="mb-3 border-b border-slate-200 pb-2 text-lg font-medium text-slate-900">{title}</h2>
+      <h2 className="mb-3 border-b border-slate-200 pb-2 text-sm font-semibold text-slate-900">{title}</h2>
       {children}
     </section>
   );
@@ -328,18 +330,15 @@ function ProfileForm({ profile }) {
   const validationErrors = err?.status === 422 ? err.details?.errors ?? [] : [];
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 pb-24">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-medium text-slate-900">Your profile</h1>
-        <div className="flex items-center gap-3">
-          {saved && <span className="text-sm font-medium text-emerald-600">Saved</span>}
-          <button type="submit" form="profile-form" disabled={save.isPending}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
-            {save.isPending ? "Saving..." : "Save profile"}
-          </button>
-        </div>
-      </div>
-      <p className="mt-1 text-sm text-slate-500">This is used to tailor resumes. Fill in as much as you can.</p>
+    <Page icon={UserRound} title="Your profile" width="max-w-3xl"
+      subtitle="This is used to tailor resumes. Fill in as much as you can."
+      actions={<>
+        {saved && <span className="animate-pop text-[13px] font-medium text-emerald-600">Saved ✓</span>}
+        <button type="submit" form="profile-form" disabled={save.isPending} className={btn.primary}>
+          {save.isPending ? "Saving..." : "Save profile"}
+        </button>
+      </>}>
+      <div className="pb-24">
 
       <form id="profile-form" onSubmit={onSubmit}>
         <BasicsSection form={form} profile={profile} field={field} />
@@ -381,18 +380,19 @@ function ProfileForm({ profile }) {
           </div>
         )}
 
-        <div className="sticky bottom-0 mt-8 flex items-center gap-4 border-t border-slate-200 bg-white py-4">
+        <div className="sticky bottom-0 mt-8 flex items-center gap-4 border-t border-slate-200 bg-surface py-4">
           <button
             type="submit"
             disabled={save.isPending}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50"
           >
             {save.isPending ? "Saving..." : "Save profile"}
           </button>
           {saved && <span className="text-sm font-medium text-emerald-600">Saved</span>}
         </div>
       </form>
-    </main>
+      </div>
+    </Page>
   );
 }
 

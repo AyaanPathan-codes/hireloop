@@ -24,7 +24,7 @@ from app.services.jobs import description_hash
 
 log = logging.getLogger("hireloop.job_fetcher")
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
-HEADERS = {"User-Agent": "HireloopJobFeed/1.0"}
+HEADERS = {"User-Agent": "GetTailrdJobFeed/1.0"}
 INDIA = re.compile(
     r"\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|chennai|delhi|gurgaon|gurugram|noida|kolkata|"
     r"ahmedabad|jaipur|kochi|chandigarh|indore|coimbatore|thiruvananthapuram|trivandrum|mysuru|mysore|"

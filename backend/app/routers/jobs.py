@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
+from app.models import Job
+from app.schemas.application import ReferralIn, ReferralOut
 from app.schemas.job import JobBasicsIn, JobDetail, JobPage, JobUrlIn, ManualJobIn
-from app.services import job_url
+from app.services import job_url, referral
 from app.services import jobs as svc
 from app.services.profile import ensure_user
 
@@ -56,6 +58,17 @@ def edit_job(job_id: uuid.UUID, data: JobBasicsIn, user: CurrentUser = Depends(g
     if svc.update_basics(db, u, job_id, data) is None:
         raise AppError("NOT_FOUND", "Job not found.", status=404)
     return svc.get_detail(db, u, job_id)
+
+
+@router.post("/{job_id}/referral-message", response_model=ReferralOut)
+def referral_message(job_id: uuid.UUID, data: ReferralIn, user: CurrentUser = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """A draft asking someone at the company for a referral. Free, not saved."""
+    u = ensure_user(db, user.id, user.email)
+    job = db.scalar(svc._visible(u.id).where(Job.id == job_id))
+    if job is None:
+        raise AppError("NOT_FOUND", "Job not found.", status=404)
+    return referral.draft(db, u, job, data)
 
 
 @router.get("/{job_id}", response_model=JobDetail)

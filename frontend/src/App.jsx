@@ -12,11 +12,13 @@ import Tailor from "./pages/Tailor.jsx";
 import Resumes from "./pages/Resumes.jsx";
 import AtsCheck from "./pages/AtsCheck.jsx";
 import AtsResume from "./pages/AtsResume.jsx";
+import Privacy from "./pages/Privacy.jsx";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route
         element={
           <ProtectedRoute>
@@ -32,6 +34,7 @@ export default function App() {
         <Route path="/jobs/:id" element={<JobDetail />} />
         <Route path="/tailor/:id" element={<Tailor />} />
         <Route path="/resumes" element={<Resumes />} />
+        <Route path="/tracker" element={<Navigate to="/" replace />} />
         <Route path="/ats" element={<AtsCheck />} />
         <Route path="/ats-resume" element={<AtsResume />} />
       </Route>

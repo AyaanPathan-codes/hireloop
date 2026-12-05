@@ -1,1 +1,204 @@
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
+
+/* Dark mode: class "dark" on <html> (set before the app loads, see index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-surface: #ffffff; /* panels, cards, dialogs */
+  --color-canvas: #eef0f4;  /* behind the panels */
+  --color-ink: #0f172a;     /* primary buttons, selected segments */
+  --color-on-ink: #ffffff;  /* text on ink */
+
+  /* motion: short and calm; turned off for people who ask for less motion (below) */
+  --animate-fade-up: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.3s ease-out both;
+  --animate-scan: scan 1.8s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pop: pop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  --animate-grow: grow 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scan {
+    0% { top: 0%; opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+  @keyframes grow {
+    from { transform: scaleX(0); }
+    to { transform: none; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* Every link, button and field eases its color, border, shadow and size changes,
+   and buttons press in slightly. Utilities set on an element still win. */
+@layer base {
+  a, button, input, textarea, select, summary, [role="button"], [role="radio"], [role="tab"] {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform, text-decoration-color, fill, stroke;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  button:not(:disabled):active, a:active {
+    transform: scale(0.98);
+  }
+  input:focus, textarea:focus, select:focus {
+    transition-duration: 120ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A compact scale: every rem-based size (text, spacing) is 15/16 of Tailwind's default. */
+html {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+body {
+  background: var(--color-surface);
+}
+dialog {
+  background: var(--color-surface);
+  color: inherit;
+}
+
+/* Dark theme: the gray scale turns around and light tints become soft glows, so every page
+   (written with slate-* and color-50/100 tints) works in both modes without dark: variants. */
+.dark {
+  color-scheme: dark;
+  --color-surface: #131418;
+  --color-canvas: #0a0b0d;
+  --color-ink: #eceef2;
+  --color-on-ink: #0f1013;
+  --color-slate-50: #1a1b20;
+  --color-slate-100: #202228;
+  --color-slate-200: #2b2e36;
+  --color-slate-300: #3b3f49;
+  --color-slate-400: #6c7181;
+  --color-slate-500: #8d92a2;
+  --color-slate-600: #a8acb9;
+  --color-slate-700: #c3c6d0;
+  --color-slate-800: #dadce3;
+  --color-slate-900: #eceef2;
+  --color-slate-950: #f7f8fa;
+  --color-blue-50: color-mix(in oklab, #3b82f6 12%, transparent);
+  --color-blue-100: color-mix(in oklab, #3b82f6 20%, transparent);
+  --color-blue-200: color-mix(in oklab, #3b82f6 32%, transparent);
+  --color-blue-300: color-mix(in oklab, #3b82f6 50%, transparent);
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+  --color-blue-900: #dbeafe;
+  --color-blue-950: #eff6ff;
+  --color-amber-50: color-mix(in oklab, #f59e0b 11%, transparent);
+  --color-amber-100: color-mix(in oklab, #f59e0b 18%, transparent);
+  --color-amber-200: color-mix(in oklab, #f59e0b 30%, transparent);
+  --color-amber-300: color-mix(in oklab, #f59e0b 48%, transparent);
+  --color-amber-600: #f59e0b;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fffbeb;
+  --color-emerald-50: color-mix(in oklab, #10b981 11%, transparent);
+  --color-emerald-100: color-mix(in oklab, #10b981 18%, transparent);
+  --color-emerald-200: color-mix(in oklab, #10b981 30%, transparent);
+  --color-emerald-300: color-mix(in oklab, #10b981 48%, transparent);
+  --color-emerald-600: #10b981;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: #d1fae5;
+  --color-emerald-950: #ecfdf5;
+  --color-green-50: color-mix(in oklab, #22c55e 11%, transparent);
+  --color-green-100: color-mix(in oklab, #22c55e 18%, transparent);
+  --color-green-200: color-mix(in oklab, #22c55e 30%, transparent);
+  --color-green-300: color-mix(in oklab, #22c55e 48%, transparent);
+  --color-green-600: #22c55e;
+  --color-green-700: #86efac;
+  --color-green-800: #bbf7d0;
+  --color-green-900: #dcfce7;
+  --color-green-950: #f0fdf4;
+  --color-indigo-50: color-mix(in oklab, #6366f1 11%, transparent);
+  --color-indigo-100: color-mix(in oklab, #6366f1 18%, transparent);
+  --color-indigo-200: color-mix(in oklab, #6366f1 30%, transparent);
+  --color-indigo-300: color-mix(in oklab, #6366f1 48%, transparent);
+  --color-indigo-600: #6366f1;
+  --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #c7d2fe;
+  --color-indigo-900: #e0e7ff;
+  --color-indigo-950: #eef2ff;
+  --color-orange-50: color-mix(in oklab, #f97316 11%, transparent);
+  --color-orange-100: color-mix(in oklab, #f97316 18%, transparent);
+  --color-orange-200: color-mix(in oklab, #f97316 30%, transparent);
+  --color-orange-300: color-mix(in oklab, #f97316 48%, transparent);
+  --color-orange-600: #f97316;
+  --color-orange-700: #fdba74;
+  --color-orange-800: #fed7aa;
+  --color-orange-900: #ffedd5;
+  --color-orange-950: #fff7ed;
+  --color-red-50: color-mix(in oklab, #ef4444 11%, transparent);
+  --color-red-100: color-mix(in oklab, #ef4444 18%, transparent);
+  --color-red-200: color-mix(in oklab, #ef4444 30%, transparent);
+  --color-red-300: color-mix(in oklab, #ef4444 48%, transparent);
+  --color-red-600: #ef4444;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-red-950: #fef2f2;
+  --color-rose-50: color-mix(in oklab, #f43f5e 11%, transparent);
+  --color-rose-100: color-mix(in oklab, #f43f5e 18%, transparent);
+  --color-rose-200: color-mix(in oklab, #f43f5e 30%, transparent);
+  --color-rose-300: color-mix(in oklab, #f43f5e 48%, transparent);
+  --color-rose-600: #f43f5e;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-rose-900: #ffe4e6;
+  --color-rose-950: #fff1f2;
+  --color-sky-50: color-mix(in oklab, #0ea5e9 11%, transparent);
+  --color-sky-100: color-mix(in oklab, #0ea5e9 18%, transparent);
+  --color-sky-200: color-mix(in oklab, #0ea5e9 30%, transparent);
+  --color-sky-300: color-mix(in oklab, #0ea5e9 48%, transparent);
+  --color-sky-600: #0ea5e9;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: #e0f2fe;
+  --color-sky-950: #f0f9ff;
+  --color-teal-50: color-mix(in oklab, #14b8a6 11%, transparent);
+  --color-teal-100: color-mix(in oklab, #14b8a6 18%, transparent);
+  --color-teal-200: color-mix(in oklab, #14b8a6 30%, transparent);
+  --color-teal-300: color-mix(in oklab, #14b8a6 48%, transparent);
+  --color-teal-600: #14b8a6;
+  --color-teal-700: #5eead4;
+  --color-teal-800: #99f6e4;
+  --color-teal-900: #ccfbf1;
+  --color-teal-950: #f0fdfa;
+  --color-violet-50: color-mix(in oklab, #8b5cf6 11%, transparent);
+  --color-violet-100: color-mix(in oklab, #8b5cf6 18%, transparent);
+  --color-violet-200: color-mix(in oklab, #8b5cf6 30%, transparent);
+  --color-violet-300: color-mix(in oklab, #8b5cf6 48%, transparent);
+  --color-violet-600: #8b5cf6;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-violet-950: #f5f3ff;
+}

@@ -2,7 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { deleteTailor, downloadLink, getTailor, rebuildTailor } from "../api/tailor.js";
+import { addApplication, markApplied } from "../api/applications.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
+import { FileText, Loader2 } from "lucide-react";
+import { Page } from "../components/ui.jsx";
 
 export default function Tailor() {
   const { id } = useParams();
@@ -41,6 +44,13 @@ export default function Tailor() {
     },
   });
   const [sureDelete, setSureDelete] = useState(false);
+  const appliedWith = useMutation({  // track the job as applied, with this resume attached
+    mutationFn: async () => {
+      const a = await addApplication({ job_id: d.job_id });
+      return markApplied(a.id, id);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["applications"] }),
+  });
   const remove = useMutation({
     mutationFn: () => deleteTailor(id),
     onSuccess: () => {
@@ -53,30 +63,24 @@ export default function Tailor() {
     window.location.assign(url);
   };
 
-  if (t.isError) return <main className="mx-auto max-w-5xl px-4 py-8 text-red-600">{t.error.message}</main>;
-  if (!d) return <main className="mx-auto max-w-5xl px-4 py-8 text-slate-500">Loading...</main>;
+  if (t.isError) return <Page icon={FileText} title="Resume" back={{ to: "/resumes", label: "My resumes" }}><p className="text-sm text-red-600">{t.error.message}</p></Page>;
+  if (!d) return <Page icon={FileText} title="Resume" back={{ to: "/resumes", label: "My resumes" }}><div className="h-96 animate-pulse rounded-xl bg-slate-50" /></Page>;
 
   const freeUntil = new Date(d.free_rebuild_until);
   const free = freeUntil > new Date();
   const busy = d.status === "building" || rebuild.isPending;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
-      {d.job_id
-        ? <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
-        : <Link to="/resumes" className="text-sm text-slate-500 hover:text-slate-800">← My resumes</Link>}
-      <h1 className="mt-2 text-2xl font-medium text-slate-900">
-        {d.job_id ? `Resume for ${d.company || d.job_title || "this job"}` : "General ATS-friendly resume"}
-      </h1>
-      <p className="text-sm text-slate-500">
-        {d.source === "upload" ? `From ${d.source_name || "your upload"}` : "From your profile"} · made {new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-      </p>
-
-      <div className="mt-6 grid gap-6 md:grid-cols-[1fr_18rem]">
+    <Page icon={FileText}
+      back={d.job_id ? { to: `/jobs/${d.job_id}`, label: d.job_title || "Job" } : { to: "/resumes", label: "My resumes" }}
+      title={d.job_id ? `Resume for ${d.company || d.job_title || "this job"}` : "General ATS-friendly resume"}
+      subtitle={`${d.source === "upload" ? `From ${d.source_name || "your upload"}` : "From your profile"} · made ${new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`}>
+      <div className="grid gap-6 md:grid-cols-[1fr_18rem]">
         <section className="order-2 md:order-1">
           {d.status === "building" && (
             <div className="flex h-96 flex-col items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-500">
-              <span className="animate-pulse text-indigo-600">Tailoring your resume...</span>
+              <Loader2 size={22} className="mb-3 animate-spin text-violet-500" />
+              <span className="font-medium text-slate-800">Tailoring your resume…</span>
               <span className="mt-1 text-xs">Ranking your bullets for this job and fitting it to {d.pages_requested} page{d.pages_requested > 1 ? "s" : ""}.</span>
             </div>
           )}
@@ -96,16 +100,28 @@ export default function Tailor() {
 
         <aside className="order-1 space-y-4 md:order-2">
           {d.status === "ready" && (
-            <div className="rounded-xl border border-slate-200 p-4">
+            <div className="rounded-xl border border-slate-200 bg-surface p-4">
               <button onClick={() => download("pdf")}
-                className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                className="w-full rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90">
                 Download PDF
               </button>
               <button onClick={() => download("tex")}
-                className="mt-2 w-full rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                 Download LaTeX (.tex)
               </button>
               <p className="mt-2 text-xs text-slate-400">Open the .tex file in Overleaf to edit it yourself.</p>
+              {d.job_id && (appliedWith.isSuccess ? (
+                <p className="mt-3 rounded-md bg-emerald-50 p-2 text-xs text-emerald-800">
+                  Added to your board as applied. We'll remind you to follow up in 7 days.{" "}
+                  <Link to="/" className="font-medium underline">Open board</Link>
+                </p>
+              ) : (
+                <button type="button" onClick={() => appliedWith.mutate()} disabled={appliedWith.isPending}
+                  className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                  {appliedWith.isPending ? "Saving..." : "I applied with this resume"}
+                </button>
+              ))}
+              {appliedWith.isError && <p className="mt-1 text-xs text-red-600">{appliedWith.error.message}</p>}
               <button type="button" disabled={remove.isPending}
                 onClick={() => { if (sureDelete) remove.mutate(); else { setSureDelete(true); setTimeout(() => setSureDelete(false), 4000); } }}
                 className={`mt-3 w-full rounded-md px-4 py-1.5 text-xs font-medium ${sureDelete ? "bg-red-600 text-white hover:bg-red-700" : "text-slate-400 hover:bg-red-50 hover:text-red-600"}`}>
@@ -116,8 +132,8 @@ export default function Tailor() {
           )}
 
           {d.status === "ready" && d.ats_after && (
-            <div className="rounded-xl border border-slate-200 p-4">
-              <h2 className="font-medium text-slate-900">How you stand now</h2>
+            <div className="rounded-xl border border-slate-200 bg-surface p-4">
+              <h2 className="text-sm font-semibold text-slate-900">How you stand now</h2>
               <div className="mt-3 flex items-center justify-around">
                 {d.ats_before && <AtsRing score={d.ats_before.score} size={56} label="before" />}
                 <span className="text-slate-300">→</span>
@@ -150,8 +166,8 @@ export default function Tailor() {
           )}
 
           {d.status === "ready" && (
-            <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">{d.job_id ? "What we changed for this job" : "What we changed"}</h2>
+            <div className="rounded-xl border border-slate-200 bg-surface p-4 text-sm">
+              <h2 className="text-sm font-semibold text-slate-900">{d.job_id ? "What we changed for this job" : "What we changed"}</h2>
               {!d.tailored && (
                 <p className="mt-2 text-amber-700">The AI was busy, so this was built from your profile as it is. Rebuild to try again.</p>
               )}
@@ -165,13 +181,13 @@ export default function Tailor() {
           )}
 
           {d.status !== "building" && (
-            <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">Change it</h2>
-              <div className="mt-2 inline-flex rounded-md border border-slate-300 p-0.5" role="group" aria-label="Pages">
+            <div className="rounded-xl border border-slate-200 bg-surface p-4 text-sm">
+              <h2 className="text-sm font-semibold text-slate-900">Change it</h2>
+              <div className="mt-2 inline-flex rounded-lg border border-slate-300 p-0.5" role="group" aria-label="Pages">
                 {[1, 2].map((n) => (
                   <button key={n} type="button" disabled={busy}
                     onClick={() => n !== d.pages_requested && rebuild.mutate({ pages: n })}
-                    className={`rounded px-3 py-1 ${d.pages_requested === n ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+                    className={`rounded px-3 py-1 ${d.pages_requested === n ? "bg-ink text-on-ink" : "text-slate-600 hover:text-slate-900"}`}>
                     {n} page{n > 1 ? "s" : ""}
                   </button>
                 ))}
@@ -190,8 +206,8 @@ export default function Tailor() {
           )}
 
           {d.status === "ready" && d.cut.length > 0 && (
-            <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">Cut to fit</h2>
+            <div className="rounded-xl border border-slate-200 bg-surface p-4 text-sm">
+              <h2 className="text-sm font-semibold text-slate-900">Cut to fit</h2>
               <p className="mt-1 text-xs text-slate-500">The least relevant bullets for this job. Tick any you want back.</p>
               <ul className="mt-2 space-y-2">
                 {d.cut.map((c) => (
@@ -216,7 +232,7 @@ export default function Tailor() {
           )}
         </aside>
       </div>
-    </main>
+    </Page>
   );
 }
 

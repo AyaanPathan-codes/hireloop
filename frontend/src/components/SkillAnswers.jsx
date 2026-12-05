@@ -19,7 +19,7 @@ export default function SkillAnswers({ skills, onSkillsChange }) {
 
   return (
     <section className="mt-8">
-      <h2 className="mb-1 border-b border-slate-200 pb-2 text-lg font-medium text-slate-900">Your skill answers</h2>
+      <h2 className="mb-1 border-b border-slate-200 pb-2 text-sm font-semibold text-slate-900">Your skill answers</h2>
       <p className="mb-3 text-sm text-slate-500">
         What you told us on job pages. Changes here save straight away. Undo an answer and we'll ask again next time.
       </p>
@@ -99,11 +99,11 @@ function Answer({ answer, sync }) {
               if (e.key === "Enter") { e.preventDefault(); if (where.trim()) change.mutate({ decision: "confirmed", evidence: where }); }
             }}
             placeholder="Where did you use it? e.g. Project: URL Shortener"
-            className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
           />
           <button type="button" disabled={!where.trim() || busy}
             onClick={() => change.mutate({ decision: "confirmed", evidence: where })}
-            className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+            className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
             {change.isPending ? "Saving..." : "Save"}
           </button>
           <button type="button" onClick={() => { setEditing(false); setWhere(answer.evidence ?? ""); }}

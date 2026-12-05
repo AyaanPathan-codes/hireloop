@@ -1,4 +1,4 @@
-# Hireloop: project guide
+# GetTailrd (code name Hireloop): project guide
 
 This file is read automatically by Claude Code. Keep it up to date when decisions change.
 
@@ -14,6 +14,8 @@ A web app for students and freshers to:
 
 Out of scope for now: Chrome extension, AI mock interviews, college admin portal, monthly subscriptions. They come later.
 
+Product name: **GetTailrd**, domain **gettailrd.com** (set once in `frontend/src/brand.js`). Folder, database and logger names keep the old code name `hireloop`. Logo: the "fitted pages" mark, drawn as SVG in `components/Brand.jsx` (theme-aware) and `public/favicon.svg`; the logo keeps its own blue `#0b5bd3`; the app accent stays the fuchsia-violet-indigo gradient (the user preferred it to a blue accent). Public pages: `/` (landing when signed out, the board when signed in) and `/privacy`.
+
 ## 2. Decisions (locked unless we change them)
 
 | Area | Decision |
@@ -21,7 +23,7 @@ Out of scope for now: Chrome extension, AI mock interviews, college admin portal
 | Frontend | React + Vite, **JavaScript** (no TypeScript yet), Tailwind CSS, shadcn/ui, React Router, TanStack Query |
 | Backend | **Python FastAPI**, SQLAlchemy 2.x, Alembic migrations, Pydantic v2 |
 | Database | **PostgreSQL on Supabase** with pgvector and full-text search. One database for everything. |
-| Auth | **Supabase Auth**: Google login and email OTP. The backend only verifies tokens. |
+| Auth | **Supabase Auth**: Google login (main button) and email OTP (6-digit code). The backend only verifies tokens. Auth emails go through **Resend as custom SMTP** in Supabase (the built-in sender is for testing, a few emails an hour). No LinkedIn, GitHub, password or SMS login for now. |
 | File storage | Supabase Storage (uploaded resumes, generated PDFs, `.tex` files) |
 | AI | One wrapper module `app/services/llm.py`; provider set by `LLM_PROVIDER`. **Testing now:** Qwen 3.5 4B via local Ollama (free). **Before launch:** switch to a hosted model (candidates: Claude Haiku 5.5, a GPT mini model); the user decides when. |
 | Resume output | LaTeX templates, compiled with `pdflatex` in a sandbox. Engine already built in `resume_engine/`. |
@@ -205,15 +207,18 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 - `DELETE /tailor/{id}`: delete a generated resume (soft: `deleted_at` set, files and content wiped, hidden everywhere; the row stays so it still counts toward the monthly free quota; an uploaded source file is kept)
 - `GET /tailor/sources`: imported resumes and earlier uploads; `POST /tailor` takes `source: "resume:<id>"|"upload:<id>"` to reuse one (already read, no AI call)
 - `POST /tailor/quick` (multipart: job_description optional, job_title, company, source or file, pages): the "ATS resume" page. A pasted description becomes a manual job (read inside the build if the worker hasn't yet); none = a general ATS-friendly resume (`tailored_resumes.job_id` null)
-- `POST /ats/check` (paste or upload a resume, optional job description): ATS score with fixes, nothing stored. Scores use `services/ats.py` (rule-based); job detail and tailored resumes carry `ats` / `ats_before` / `ats_after`
+- `POST /ats/check` (paste or upload a resume, optional job description): ATS score with fixes, nothing stored. Scores use `services/ats.py` (rule-based, out of 100: with a job, keywords 35 and wording 10 plus 7 format and writing checks; without one, only format and writing: sections, contact, numbers, action verbs, bullet length, clear language, length). Each check returns `why`, `fix` and `examples` (the resume's own lines) so the UI can say why points were lost; bullets are read only from Experience and Projects sections. Job detail and tailored resumes carry `ats` / `ats_before` / `ats_after`
 - Tailored resumes write each skill in the job's spelling when it is the same skill, add job skills the user has through another (Redis -> NoSQL), and record what changed in `layout_json.changes`. Page count suggestion: 2 for mid/senior jobs, jobs asking 3+ years, or users with 2+ years; else 1
 
 **Referral message**
-- `POST /jobs/{id}/referral-message` returns a draft. Doesn't cost credits.
+- `POST /jobs/{id}/referral-message` with `{recipient_name?, relation: alumni|friend|colleague|recruiter|stranger, channel: message|linkedin_note|email}` returns `{message, subject, limit, ai}`. Doesn't cost credits, not saved. `services/referral.py`: the AI gets only the user's matched skills and top lines; a draft with a number or job skill not in those facts, a placeholder, or over the limit (LinkedIn note 300 characters, else 80 words) is replaced by a plain template (`ai: false`), as is an AI failure.
 
 **Applications (tracker)**
 - `GET /applications`, `POST /applications`, `PATCH /applications/{id}`, `DELETE /applications/{id}`
 - `POST /applications/{id}/mark-applied` sets `applied_at`, `follow_up_at = now + 7 days`, and status `applied`
+- Built in step 7 (`services/applications.py`): one card per job per user (adding the same job again returns it, 200); typed-in jobs have `job_id` null plus `company`, `title`, optional `job_url` (http(s) only). Moving to `applied` sets `applied_at` and a follow-up 7 days later if not set; `offer`/`rejected` clear the follow-up. `tailored_resume_id` must be the user's own, not deleted. `GET /applications?job_id=` for the job page. `follow_up_due` is computed on read. Follow-ups show in the app (Tracker banner, nav badge); reminder emails come with Resend later.
+- Frontend: the board is on Home `/` (`/tracker` redirects there), under a short intro about Hireloop (hideable); drag cards between stages, click to edit. Save / I applied on the job page, "I applied with this resume" on the resume page.
+- UI theme: light / dark / system (sidebar switch, `src/theme.js`, saved per device). Dark mode remaps the slate and color scales in `index.css`, so pages use plain `slate-*` classes plus `bg-surface`, `bg-canvas`, `bg-ink` / `text-on-ink`; avoid `bg-white` and `bg-slate-900`. Root font size 15px (compact scale). Shared UI in `components/ui.jsx`: `Page` (header with icon, title, back link, actions), `btn.*`, `field`, `Segmented`, `Composer` (message-box input with file chips, used on ATS check and ATS resume), `Empty`. Animations are CSS only (`animate-fade-up`, `-grow`, `-scan`, `-pop` in `index.css`) and switch off with reduced motion.
 
 **Credits and payments**
 - `GET /credits` (balance, free quota left, last 20 entries)

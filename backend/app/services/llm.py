@@ -20,13 +20,14 @@ from app.core.config import Settings, get_settings
 PROMPT_DIR = Path(__file__).parent / "prompts"
 # Output budget per prompt (tokens, including the model's reasoning). Smaller = cheaper and
 # lighter on per-minute token limits. Prompts not listed use LLM_MAX_OUTPUT_TOKENS.
-MAX_OUTPUT_TOKENS = {"extract_job": 3000, "match_skills": 3000, "tailor_resume": 4000}
+MAX_OUTPUT_TOKENS = {"extract_job": 3000, "match_skills": 3000, "tailor_resume": 4000, "referral_message": 1500}
 
 PROMPT_VERSIONS = {
     "parse_resume": "v3",
     "extract_job": "v3",
     "match_skills": "v2",
     "tailor_resume": "v3",
+    "referral_message": "v1",
 }
 
 T = TypeVar("T", bound=BaseModel)

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <style>
+    .back { stroke: #9aa0a6 } .page { fill: #e8eefa }
+    @media (prefers-color-scheme: dark) { .back { stroke: #8f9190 } .page { fill: #e4e4e4 } }
+  </style>
+  <rect class="back" x="57" y="105" width="233" height="335" rx="38" fill="none" stroke-width="20"/>
+  <rect class="page" x="184" y="56" width="272" height="367" rx="30"/>
+  <g stroke="#0b5bd3" stroke-width="18" stroke-linecap="round">
+    <line x1="224" y1="104" x2="224" y2="122"/><line x1="224" y1="160" x2="224" y2="179"/>
+    <line x1="224" y1="216" x2="224" y2="235"/><line x1="224" y1="272" x2="224" y2="291"/>
+    <line x1="224" y1="329" x2="224" y2="348"/>
+  </g>
+  <g stroke="#474a4a" stroke-width="22" stroke-linecap="round">
+    <line x1="274" y1="131" x2="381" y2="131"/><line x1="274" y1="187" x2="405" y2="187"/>
+    <line x1="274" y1="243" x2="350" y2="243"/>
+  </g>
+  <polyline points="272,327 304,358 377,277" fill="none" stroke="#0b5bd3" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

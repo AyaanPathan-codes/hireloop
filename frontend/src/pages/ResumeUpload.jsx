@@ -2,22 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { applyResume, getResume, uploadResume } from "../api/resumes.js";
+import { Upload } from "lucide-react";
+import { Page } from "../components/ui.jsx";
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const input = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+const input = "w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
 
 // Step 1: pick a file -> Step 2: wait for parsing -> Step 3: review and apply to profile.
 export default function ResumeUpload() {
   const [resumeId, setResumeId] = useState(null);
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-medium text-slate-900">Import your resume</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        We read your resume and fill in your profile. You check everything before it is saved.
-      </p>
+    <Page icon={Upload} title="Import your resume" width="max-w-3xl"
+      subtitle="We read your resume and fill in your profile. You check everything before it is saved.">
       {resumeId ? <ParseStatus id={resumeId} onRestart={() => setResumeId(null)} />
                 : <Picker onUploaded={setResumeId} />}
-    </main>
+    </Page>
   );
 }
 
@@ -46,7 +45,7 @@ function Picker({ onUploaded }) {
       <p className="font-medium text-slate-800">Drop your resume here</p>
       <p className="mt-1 text-sm text-slate-500">PDF or DOCX, up to 5 MB</p>
       <button type="button" disabled={upload.isPending} onClick={() => fileRef.current?.click()}
-        className="mt-4 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+        className="mt-4 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
         {upload.isPending ? "Uploading..." : "Choose file"}
       </button>
       <input ref={fileRef} type="file" accept=".pdf,.docx" className="hidden"
@@ -71,7 +70,7 @@ function ParseStatus({ id, onRestart }) {
 
   if (!r || r.status === "parsing") {
     return (
-      <div className="mt-6 rounded-xl border border-slate-200 p-8 text-center">
+      <div className="mt-6 rounded-xl border border-slate-200 bg-surface p-8 text-center">
         <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-indigo-600" />
         <p className="mt-4 font-medium text-slate-800">Reading your resume...</p>
         <p className="mt-1 text-sm text-slate-500">This usually takes a few seconds.</p>
@@ -194,7 +193,7 @@ function Review({ id, initial, onRestart }) {
       {apply.isError && <p className="text-sm text-red-600">{apply.error.message}</p>}
       <div className="flex items-center gap-4 border-t border-slate-200 pt-4">
         <button onClick={() => apply.mutate()} disabled={apply.isPending}
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+          className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-on-ink transition hover:bg-ink/90 disabled:opacity-50">
           {apply.isPending ? "Saving..." : "Looks good, save to profile"}
         </button>
         <button onClick={onRestart} className="text-sm text-slate-600 hover:text-slate-900">Upload a different file</button>
@@ -208,8 +207,8 @@ function Review({ id, initial, onRestart }) {
 
 function Card({ title, empty, children }) {
   return (
-    <section className="rounded-xl border border-slate-200 p-5">
-      <h2 className="mb-3 font-medium text-slate-900">{title}</h2>
+    <section className="rounded-xl border border-slate-200 bg-surface p-5">
+      <h2 className="mb-3 text-sm font-semibold text-slate-900">{title}</h2>
       {empty ? <p className="text-sm text-slate-400">Nothing found.</p> : children}
     </section>
   );

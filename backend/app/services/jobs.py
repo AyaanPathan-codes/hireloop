@@ -263,7 +263,7 @@ def _fit(job: Job, ctx: UserContext, matches: dict[uuid.UUID, SkillMatch], state
     f = fit.compute(ctx.years, job.experience_min_years, list(groups.values()))
     if f.label == fit.UNKNOWN and job.source == "adzuna":  # Adzuna's API shares only the first 500 characters
         f.reasons = ["Adzuna only shares the start of this post. Open the original post to see what it asks for."]
-    return FitOut(label=f.label, reasons=f.reasons, have=f.have, missing=f.missing, ask=f.ask, matching=state)
+    return FitOut(label=f.label, score=f.score, reasons=f.reasons, have=f.have, missing=f.missing, ask=f.ask, matching=state)
 
 
 def _summary_fields(job: Job, ctx: UserContext, matches: dict, state: str) -> dict:
@@ -332,6 +332,7 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
         stmt = stmt.order_by(newest)
 
     page = max(1, page)
+    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = list(db.scalars(stmt.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1)))
     has_more = len(rows) > PAGE_SIZE
     rows = rows[:PAGE_SIZE]
@@ -341,4 +342,5 @@ def search(db: Session, user: User, q: str | None, location: str | None, level: 
     for j in rows:  # the list never starts the AI (rate limits); opening a job does
         matches, state = _evaluate(db, j, ctx, cached.get(j.id), queue=False)
         items.append(JobSummary(**_summary_fields(j, ctx, matches, state)))
-    return JobPage(items=items, page=page, has_more=has_more)
+    return JobPage(items=items, page=page, has_more=has_more, total=total,
+                   pages=max(1, -(-total // PAGE_SIZE)))

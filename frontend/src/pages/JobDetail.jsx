@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getJob, pasteJob, updateJob } from "../api/jobs.js";
-import { FitBadge, LevelBadge } from "../components/JobBadges.jsx";
+import { FitBadge, LevelBadge, MatchMeter } from "../components/JobBadges.jsx";
 import SkillCheckDialog from "../components/SkillCheckDialog.jsx";
 
 export default function JobDetail() {
@@ -84,6 +84,7 @@ export default function JobDetail() {
           {j.fit && (
             <div className="rounded-xl border border-slate-200 p-4">
               <h2 className="font-medium text-slate-900">Your match</h2>
+              <MatchMeter fit={j.fit} />
               <ul className="mt-2 space-y-1 text-sm text-slate-600">
                 {j.fit.reasons.map((r) => <li key={r}>{r}</li>)}
               </ul>

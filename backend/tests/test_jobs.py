@@ -201,3 +201,23 @@ def test_post_with_no_skills_or_years_gets_no_fit_label():
     assert f.label == fit.UNKNOWN and f.reasons
     assert fit.compute(0, 0, []).label == fit.UNKNOWN  # years alone don't make a good fit
     assert fit.compute(0, 5, []).label == fit.NOT_YET
+
+
+def test_match_score():
+    assert fit.score(1.0, 0) == 100 and fit.score(0.0, 0) == 20
+    assert fit.score(0.5, 3) == 40 and fit.score(None, 0) is None
+    f = fit.compute(0, 0, [[("A", "have")], [("B", "ask")], [("C", "gap")], [("D", "have")]])
+    assert f.score == round(100 * (0.8 * 2.5 / 4 + 0.2))  # 70
+    assert fit.compute(0, None, []).score is None
+
+
+def test_total_and_page_count(client, auth, fake_llm, monkeypatch):
+    from app.services import jobs as jobs_svc
+    monkeypatch.setattr(jobs_svc, "PAGE_SIZE", 2)
+    for i in range(5):
+        paste(client, auth, description=f"Job number {i}: Python developer, 0-1 years, Flask and SQL needed at Acme.")
+    first = client.get("/api/v1/jobs", headers=auth).json()
+    assert (first["total"], first["pages"], len(first["items"]), first["has_more"]) == (5, 3, 2, True)
+    last = client.get("/api/v1/jobs", params={"page": 3}, headers=auth).json()
+    assert (last["total"], len(last["items"]), last["has_more"]) == (5, 1, False)
+    assert client.get("/api/v1/jobs", params={"q": "zzz"}, headers=auth).json()["total"] == 0

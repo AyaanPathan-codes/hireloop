@@ -63,6 +63,7 @@ class JobUrlIn(BaseModel):
 
 class FitOut(BaseModel):
     label: str
+    score: int | None = None  # match %, 0-100; null when the post lists no skills
     reasons: list[str]
     have: list[str]
     missing: list[str]
@@ -107,3 +108,5 @@ class JobPage(BaseModel):
     items: list[JobSummary]
     page: int
     has_more: bool
+    total: int = 0  # jobs matching the filters
+    pages: int = 1

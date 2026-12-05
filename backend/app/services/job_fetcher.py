@@ -231,6 +231,12 @@ class AdzunaRun:
     stopped: str | None = None  # why we stopped early: "budget", "rate_limited", "auth"
 
 
+def _adzuna_time(value) -> datetime | None:
+    """Adzuna India writes local time (IST) with a "Z" suffix: "12:46Z" means 12:46 IST."""
+    t = _ts(value)
+    return t.replace(tzinfo=timezone(timedelta(hours=5, minutes=30))) if t is not None else None
+
+
 def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = None,
                  max_calls: int | None = None) -> AdzunaRun:
     """IT jobs in India from the last week. Adzuna gives a snippet of the description, not all of it.
@@ -257,7 +263,7 @@ def fetch_adzuna(settings: Settings, transport: httpx.BaseTransport | None = Non
                     out.append(Posting("adzuna", str(j["id"]), j.get("redirect_url"), j.get("title"),
                                        (j.get("company") or {}).get("display_name"),
                                        (j.get("location") or {}).get("display_name"),
-                                       html_to_text(j.get("description") or ""), _ts(j.get("created"))))
+                                       html_to_text(j.get("description") or ""), _adzuna_time(j.get("created"))))
                 if len(results) < 50:
                     break
     return run
@@ -305,7 +311,9 @@ def save(db: Session, postings: list[Posting], board: tuple[str, str] | None = N
             info = experience.detect(job.title or "", desc)
             job.experience_min_years, job.experience_max_years = info.min_years, info.max_years
             job.experience_label, job.fit_warning = info.label, info.fit_warning
-        job.posted_at, job.fetched_at, job.closed_at = p.posted_at, now, None
+        # Never in the future: Adzuna India sends IST times marked as UTC, which put its jobs above all others.
+        posted = min(p.posted_at, now) if p.posted_at is not None and p.posted_at.tzinfo else p.posted_at
+        job.posted_at, job.fetched_at, job.closed_at = posted, now, None
     db.flush()
 
     if board is not None and board[0] in PARTIAL_LISTINGS:

@@ -1,5 +1,6 @@
 """Step 4b: job feed from company boards and Adzuna; India filter, updates, closing, lazy skill reading."""
 import json
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -60,6 +61,16 @@ def test_adzuna_pages(monkeypatch):
     monkeypatch.setattr(job_fetcher, "ADZUNA_SEARCHES", [{}])
     run = fetch_adzuna(s, transport=httpx.MockTransport(handler))
     assert len(run.postings) == 53 and pages == ["1", "2"] and run.calls == 2  # stops at the first short page
+    assert run.postings[0].posted_at == datetime(2026, 12, 4, 2, 30, tzinfo=timezone.utc)  # "08:00Z" is IST
+
+
+def test_posted_date_never_in_the_future(db_session):
+    db = db_session()
+    later = datetime.now(timezone.utc) + timedelta(hours=5)
+    save(db, [Posting("greenhouse", "acme:9", "https://x/9", "SDE", "Acme", "Pune, India", "Java. " * 20, later)],
+         board=("greenhouse", "acme"))
+    job = db.query(Job).filter_by(source_id="acme:9").one()
+    assert job.posted_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
 
 
 def full_page(req):

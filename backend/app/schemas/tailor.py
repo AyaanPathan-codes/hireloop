@@ -36,6 +36,11 @@ class TailorOut(BaseModel):
     warning: str | None = None
     tailored: bool | None = None  # false: the AI was unavailable, built from the profile as is
     rewritten: int = 0
+    ats_before: dict | None = None  # your profile as it is, for this job
+    ats_after: dict | None = None  # this tailored resume
+    match_score: int | None = None  # the job's match % for you now
+    source: str = "profile"  # profile | upload
+    source_name: str | None = None  # uploaded file name
     created_at: datetime
     free_rebuild_until: datetime
 

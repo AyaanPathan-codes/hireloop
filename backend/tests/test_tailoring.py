@@ -31,6 +31,12 @@ PROFILE = {
         {"text": "Packaged the service with Docker"},
         {"text": "Added rate limiting per user"}]}],
 }
+PARSED = {  # an uploaded resume, as the parse_resume AI returns it
+    "full_name": "Asha R.", "summary": "Data person.", "skills": ["Python", "Pandas", "SQL"],
+    "education": [{"degree": "B.Tech CSE", "institution": "VU Pune", "end_date": "2026-06"}],
+    "experiences": [{"role": "Data Intern", "company": "Beta", "start_date": "2025-01", "end_date": "2025-06",
+                     "bullets": ["Cleaned 2 million rows with Pandas", "Built SQL reports for sales"]}],
+}
 AI = {
     "summary": "Backend developer who built 3 Spring Boot services, now targeting Java backend roles.",
     "bullets": [
@@ -51,7 +57,7 @@ def fake(monkeypatch, tmp_path):
     """Fake AI and a fake LaTeX compile: the PDF is the .tex text; pages from a counter we control."""
     from app.core.config import get_settings
     monkeypatch.setattr(get_settings(), "local_storage_dir", str(tmp_path))
-    state = {"ai": AI, "pages": lambda tex: 1, "calls": []}
+    state = {"ai": AI, "pages": lambda tex: 1, "calls": [], "parsed": PARSED}
 
     def generate(name, schema, text):
         state["calls"].append(name)
@@ -59,6 +65,8 @@ def fake(monkeypatch, tmp_path):
             return schema.model_validate(JOB)
         if schema is SkillMatchResult:
             return schema.model_validate({"results": []})
+        if schema.__name__ == "ParsedResume":
+            return schema.model_validate(state["parsed"])
         if isinstance(state["ai"], Exception):
             raise state["ai"]
         return schema.model_validate(state["ai"])
@@ -258,3 +266,85 @@ def test_real_latex_with_unicode_from_ai():
                                    "summary": "Cut response time to 30\u202fms with per\u2011user limits \u2192 \u20b95 \U0001F680"})
     prof, _ = tailoring.engine_profile(p, None, set(), p.skills, set())
     assert engine.build_resume(prof, 1).pdf.startswith(b"%PDF")
+
+
+def test_one_name_per_skill_in_the_jobs_spelling():
+    names, _ = tailoring.display_skills(["Java", "Java 17+", "REST APIs", "PostgreSQL", "C++"],
+                                        ["Java 17+", "RESTful API", "Postgres"])
+    assert names == ["Java 17+", "RESTful API", "Postgres", "C++"]
+    assert tailoring.display_skills(["Java", "Java 17+"], ["Java"])[0] == ["Java"]
+    assert tailoring.display_skills(["Java 17+", "Java"], [])[0] == ["Java"]  # no job: the plain name
+
+
+def test_ats_score_with_and_without_a_job():
+    from app.services import ats
+    text = "\n".join(["Asha Rao a@b.com +91 90000 00000 linkedin.com/in/asha", "Education", "B.Tech", "Skills",
+                      "Java, Postgres", "Experience"] + ["Built 15 REST APIs with Spring Boot for 2000 users"] * 30)
+    job = ats.JobTerms(required=["Java", "PostgreSQL", "Kubernetes"], nice=["Spring Boot"])
+    r = ats.score(text, job)
+    assert r.matched == ["Java", "PostgreSQL", "Spring Boot"] and r.missing == ["Kubernetes"]
+    assert r.reworded == ["PostgreSQL"]  # found as "Postgres": the job's spelling is better for ATS
+    by = {c.name: c for c in r.checks}
+    assert by["Job keywords"].points == round(45 * 5 / 7) and not by["Job's wording"].ok
+    assert by["Contact details"].ok and by["Standard sections"].ok and by["Measurable impact"].ok
+    plain = ats.score(text)
+    assert [c.name for c in plain.checks] == ["Standard sections", "Contact details", "Measurable impact", "Length"]
+    assert plain.score == 100
+    assert ats.score("Go developer at Google").matched == []
+    assert ats.score("Built tools in Go", ats.JobTerms(["Go"])).matched == ["Go"]
+    assert ats.score("Worked at Google", ats.JobTerms(["Go"])).missing == ["Go"]
+
+
+def test_job_page_and_tailored_resume_show_ats(client, auth, db_session, fake):
+    jid = setup_job(client, auth, db_session)
+    job = client.get(f"/api/v1/jobs/{jid}", headers=auth).json()
+    assert job["ats"]["missing"] == ["Kubernetes"] and 0 < job["ats"]["score"] < 100
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["ats_before"]["score"] == job["ats"]["score"]
+    assert t["ats_after"]["score"] >= t["ats_before"]["score"] and t["match_score"] is not None
+
+
+def test_tailor_from_upload_keeps_profile(client, auth, db_session, fake):
+    import io
+    import docx
+    d = docx.Document()
+    d.add_paragraph("Asha R. Data Intern at Beta. Cleaned 2 million rows with Pandas. " * 5)
+    buf = io.BytesIO()
+    d.save(buf)
+    jid = setup_job(client, auth, db_session)
+    client.post("/api/v1/skills/confirm", json={"skill": "Kubernetes", "decision": "confirmed", "evidence": "Project"},
+                headers=auth)
+    before = client.get("/api/v1/profile", headers=auth).json()
+    r = client.post("/api/v1/tailor/upload", data={"job_id": jid, "pages": "1"},
+                    files={"file": ("cv.docx", buf.getvalue(), "application/octet-stream")}, headers=auth)
+    assert r.status_code == 201 and r.json()["source"] == "upload" and r.json()["source_name"] == "cv.docx"
+    run_all(db_session)
+    t = client.get(f"/api/v1/tailor/{r.json()['id']}", headers=auth).json()
+    assert t["status"] == "ready", t["error"]
+    tr = db_session().get(TailoredResume, __import__("uuid").UUID(t["id"]))
+    tex = storage.read(tr.tex_path).decode()
+    assert "Data Intern" in tex and "SDE Intern" not in tex  # the upload, not the profile
+    assert "Pandas" in tex and "Kubernetes" in tex and "Spring Boot" not in tex  # its skills + confirmed, not profile
+    assert "+91 90000 00000" in tex  # phone missing on the upload: taken from the profile
+    assert client.get("/api/v1/profile", headers=auth).json() == before  # profile unchanged
+    calls = fake["calls"].count("x") + len([c for c in fake["calls"] if c == "parse_resume"])
+    client.post(f"/api/v1/tailor/{t['id']}/rebuild", json={"pages": 2}, headers=auth)
+    run_all(db_session)
+    assert len([c for c in fake["calls"] if c == "parse_resume"]) == calls  # read once, not again on rebuild
+
+    bad = client.post("/api/v1/tailor/upload", data={"job_id": jid}, files={"file": ("a.txt", b"hello", "text/plain")},
+                      headers=auth)
+    assert bad.status_code == 400
+
+
+def test_standalone_ats_check(client, auth, fake):
+    text = "\n".join(["Asha a@b.com +91 90000 00000 GitHub", "Skills: Java, Spring Boot", "Experience",
+                      "Education"] + ["Built 3 APIs in Java"] * 40)
+    r = client.post("/api/v1/ats/check", data={"text": text}, headers=auth).json()
+    assert r["with_job"] is False and r["score"] > 0
+    r = client.post("/api/v1/ats/check", data={"text": text, "job_description": JD}, headers=auth).json()
+    assert r["with_job"] and r["job_title"] == "Backend Developer" and "Kubernetes" in r["missing"]
+    assert client.post("/api/v1/ats/check", data={"text": "short"}, headers=auth).status_code == 422
+    assert client.post("/api/v1/ats/check", data={"text": text}).status_code == 401

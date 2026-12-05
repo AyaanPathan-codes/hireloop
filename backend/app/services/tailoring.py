@@ -19,9 +19,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.models import Job, TailoredResume, User
+from app.models import Job, TailoredResume, User, UserSkill
 from app.schemas.profile import ProfileOut
-from app.services import job_queue, llm, matching, storage
+from app.services import ats, job_queue, llm, matching, storage
 from app.services.jobs import _visible
 from app.services.profile import get_profile
 from app.services.resume_engine import engine
@@ -109,8 +109,38 @@ def safe_rewrite(original: str, rewrite: str, foreign_skills: set[str]) -> str:
     return new
 
 
+_VERSION = re.compile(r"\d[\d.x+]*$")
+
+
+def base_key(name: str) -> str:
+    """Matching key without a trailing version: "Java 17+" and "Java" -> "java", "Python 3" -> "python"."""
+    k = matching.key(name)
+    return _VERSION.sub("", k) or k
+
+
+def display_skills(own: list[str], job_skills: list[str]) -> tuple[list[str], dict[str, str]]:
+    """One name per skill for the resume, in the job's own spelling when it names that skill (ATS match):
+    the user's "Java" + "Java 17+" become one entry, "Java 17+" if the job says so, else "Java".
+    Returns (names in order, {key or base key of any spelling: name to show})."""
+    job_by_key = {matching.key(j): j for j in job_skills}
+    job_by_base = {base_key(j): j for j in job_skills}
+    groups: dict[str, list[str]] = {}
+    for s in own:
+        groups.setdefault(base_key(s), []).append(s)
+    names, lookup = [], {}
+    for b, members in groups.items():
+        exact = next((job_by_key[matching.key(m)] for m in members if matching.key(m) in job_by_key), None)
+        shown = exact or job_by_base.get(b) or min(members, key=lambda m: (bool(_VERSION.search(matching.key(m))), len(m)))
+        names.append(shown)
+        for m in members + [shown]:
+            lookup[matching.key(m)] = shown
+        lookup[b] = shown
+    return names, lookup
+
+
 def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
-                   allowed_skills: list[str], foreign_skills: set[str]) -> tuple[dict, dict[str, str]]:
+                   allowed_skills: list[str], foreign_skills: set[str],
+                   job_skills: list[str] = ()) -> tuple[dict, dict[str, str]]:
     """The resume_engine JSON for this profile, with the AI's priorities and rewrites applied safely.
     Returns (profile, {text on the resume: original text}) so cuts can be traced back."""
     by_id = {b.id: b for b in (ai.bullets if ai else [])}
@@ -135,18 +165,18 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
         summary = safe_rewrite(summary, ai.summary, foreign_skills)
 
     # Skill rows: the AI's grouping, filtered to the user's own skills; anything it left out goes last.
-    own = {matching.key(s): s for s in allowed_skills}
+    names, lookup = display_skills(list(allowed_skills), list(job_skills))
     rows, placed = [], set()
-    for g in (ai.skill_groups if ai else [])[:4]:
+    for g in (ai.skill_groups if ai else [])[:5]:
         items = []
         for name in g.items:
-            k = matching.key(name)
-            if k in own and k not in placed:
-                items.append(own[k])
-                placed.add(k)
+            shown = lookup.get(matching.key(name)) or lookup.get(base_key(name))
+            if shown and shown not in placed:
+                items.append(shown)
+                placed.add(shown)
         if items and g.label.strip():
             rows.append({"label": g.label.strip()[:40], "items": items})
-    rest = [s for k, s in own.items() if k not in placed]
+    rest = [s for s in names if s not in placed]
     if rest:
         rows.append({"label": "Other" if rows else "Skills", "items": rest})
 
@@ -174,6 +204,18 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
                           ["summary", "skills", "experience", "projects", "education", "achievements"]),
     }
     return profile, shown_to_original
+
+
+def job_terms(job: Job) -> ats.JobTerms:
+    return ats.JobTerms(required=[js.skill.name for js in job.skills if js.importance == "required"],
+                        nice=[js.skill.name for js in job.skills if js.importance != "required"])
+
+
+def profile_ats(p: ProfileOut, job: Job) -> dict:
+    """ATS score of the user's profile as it is (no tailoring) for this job: the "before" number."""
+    prof, _ = engine_profile(p, None, set(), p.skills, set())
+    text, bullets = ats.engine_text(prof)
+    return ats.to_dict(ats.score(text, job_terms(job), bullets))
 
 
 def missing_required(p: ProfileOut) -> list[dict]:
@@ -224,6 +266,52 @@ def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str
     return tr
 
 
+def create_from_upload(db: Session, user: User, job_id: uuid.UUID, pages: int, data: bytes,
+                       filename: str) -> TailoredResume:
+    """Tailor from an uploaded resume, for this job only: the profile is not changed."""
+    from app.services import resumes
+    from app.services.resume_text import detect_kind
+
+    if len(data) > resumes.MAX_UPLOAD_BYTES:
+        raise AppError("INVALID_UPLOAD", "File is larger than 5 MB.", 400)
+    kind = detect_kind(data, filename or "")
+    if kind is None:
+        raise AppError("INVALID_UPLOAD", "Upload a PDF or DOCX file.", 400)
+    job = _get_job(db, user, job_id)
+    _take_quota(db, user)
+    tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template="classic", status="building")
+    db.add(tr)
+    db.flush()
+    path = f"{user.id}/tailored/{tr.id}.source.{kind}"  # never the user's file name
+    storage.save(path, data, resumes.CONTENT_TYPES[kind])
+    tr.layout_json = {"pinned": [], "source": "upload", "upload_path": path, "filename": (filename or "")[-120:]}
+    job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
+    db.commit()
+    return tr
+
+
+def _upload_profile(db: Session, user: User, tr: TailoredResume, payload: dict) -> ProfileOut:
+    """The uploaded resume as a profile. Read once (cached in layout_json), so rebuilds don't call the AI again.
+    Missing basics (name, phone, links) come from the saved profile; skills are the resume's own plus the
+    ones the user confirmed (core rule 2)."""
+    from app.schemas.resume import ParsedResume
+    from app.services import resumes
+    from app.services.resume_text import extract_text
+
+    lj = dict(tr.layout_json or {})
+    if "parsed" not in lj:
+        data = storage.read(lj["upload_path"])
+        parsed = llm.generate("parse_resume", ParsedResume, extract_text(data, lj["upload_path"].rsplit(".", 1)[-1]))
+        tr.layout_json = lj = {**lj, "parsed": parsed.model_dump()}
+        db.commit()
+    current = get_profile(db, user)
+    confirmed = [us.skill.name for us in db.scalars(select(UserSkill).where(
+        UserSkill.user_id == user.id, UserSkill.source == "confirmed"))]
+    current = current.model_copy(update={"skills": confirmed})
+    data = resumes.to_profile_data(ParsedResume.model_validate(lj["parsed"]), current)
+    return ProfileOut(**data.model_dump(), email=user.email)
+
+
 def get_own(db: Session, user: User, tr_id: uuid.UUID) -> TailoredResume:
     tr = db.scalar(select(TailoredResume).where(TailoredResume.id == tr_id, TailoredResume.user_id == user.id))
     if tr is None:
@@ -249,7 +337,8 @@ def rebuild(db: Session, user: User, tr_id: uuid.UUID, pages: int | None, restor
         new.layout_json = {"pinned": pinned}
         db.commit()
         return new
-    _check_profile(db, user)
+    if layout.get("source") != "upload":
+        _check_profile(db, user)
     tr.pages = pages or tr.pages
     tr.status, tr.error, tr.layout_json = "building", None, {**layout, "pinned": pinned}
     job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
@@ -303,6 +392,16 @@ def _latex_on_path() -> None:
         os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
 
 
+def result_profile(prof: dict, removed: list[str]) -> dict:
+    """The engine profile minus the bullets it cut: what is really on the PDF."""
+    out = copy.deepcopy(prof)
+    gone = set(removed)
+    for sec, name in (("experience", "role"), ("projects", "name")):
+        for e in out.get(sec, []):
+            e["bullets"] = [b for b in e["bullets"] if f"{e[name]}: {b['text']}" not in gone]
+    return out
+
+
 def build_task(payload: dict, db: Session) -> dict:
     tr = db.get(TailoredResume, uuid.UUID(payload["id"]))
     if tr is None or tr.status != "building":
@@ -313,7 +412,28 @@ def build_task(payload: dict, db: Session) -> dict:
         db.commit()
         return {"status": "failed"}
 
-    p = get_profile(db, user)
+    if (tr.layout_json or {}).get("source") == "upload":
+        from app.services.resume_text import UnreadableResume
+        try:
+            p = _upload_profile(db, user, tr, payload)
+        except UnreadableResume as e:
+            tr.status, tr.error = "failed", str(e)
+            db.commit()
+            return {"status": "failed"}
+        except llm.LLMError as e:
+            if e.retryable and not job_queue.is_last_attempt(payload):
+                raise
+            tr.status, tr.error = "failed", "We couldn't read this resume. Try again, or use your profile."
+            db.commit()
+            return {"status": "failed"}
+        missing = missing_required(p)
+        if missing:
+            tr.status = "failed"
+            tr.error = "Your resume and profile are missing: " + " ".join(m["message"] for m in missing)
+            db.commit()
+            return {"status": "failed"}
+    else:
+        p = get_profile(db, user)
     ctx_allowed = p.skills  # profile skills, confirmed answers included; declined never
     have = {matching.key(s) for s in ctx_allowed}
     foreign = {matching.key(js.skill.name) for js in job.skills} - have
@@ -324,7 +444,7 @@ def build_task(payload: dict, db: Session) -> dict:
     ai = _ai_tailor(job, p, payload)
     layout = dict(tr.layout_json or {})
     pinned = set(layout.get("pinned", []))
-    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign)
+    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, [js.skill.name for js in job.skills])
     names = {**{b["text"]: x["role"] for x in prof["experience"] for b in x["bullets"]},
              **{b["text"]: x["name"] for x in prof["projects"] for b in x["bullets"]}}
     try:
@@ -345,8 +465,12 @@ def build_task(payload: dict, db: Session) -> dict:
     storage.save(f"{base}.pdf", result.pdf, "application/pdf")
     storage.save(f"{base}.tex", result.tex.encode("utf-8"), "application/x-tex")
     rewritten = sum(1 for t, o in shown.items() if t != o)
+    after_text, after_bullets = ats.engine_text(result_profile(prof, result.removed))
+    ats_after = ats.to_dict(ats.score(after_text, job_terms(job), after_bullets))
+    ats_before = profile_ats(p, job)
     tr.pdf_path, tr.tex_path, tr.status, tr.error = f"{base}.pdf", f"{base}.tex", "ready", None
     tr.layout_json = {**layout, "pinned": sorted(pinned), "cut": cut, "pages": result.pages, "fits": result.fits,
-                      "warning": result.warning, "tailored": ai is not None, "rewritten": rewritten}
+                      "warning": result.warning, "tailored": ai is not None, "rewritten": rewritten,
+                      "ats_before": ats_before, "ats_after": ats_after}
     db.commit()
     return {"status": "ready", "pages": result.pages, "cut": len(cut)}

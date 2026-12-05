@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -8,13 +8,14 @@ from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
 from app.models import Job, TailoredResume
 from app.schemas.tailor import LinkOut, QuotaOut, RebuildIn, TailorIn, TailorOut
+from app.services import jobs as jobs_svc
 from app.services import tailoring as svc
 from app.services.profile import ensure_user
 
 router = APIRouter(prefix="/tailor", tags=["tailoring"])
 
 
-def _out(db: Session, tr: TailoredResume) -> TailorOut:
+def _out(db: Session, tr: TailoredResume, user=None) -> TailorOut:
     job = db.get(Job, tr.job_id)
     lj = tr.layout_json or {}
     return TailorOut(
@@ -22,6 +23,9 @@ def _out(db: Session, tr: TailoredResume) -> TailorOut:
         company=job.company if job else None, status=tr.status, error=tr.error, pages_requested=tr.pages,
         pages=lj.get("pages"), fits=lj.get("fits"), cut=lj.get("cut", []), pinned=lj.get("pinned", []),
         warning=lj.get("warning"), tailored=lj.get("tailored"), rewritten=lj.get("rewritten", 0),
+        ats_before=lj.get("ats_before"), ats_after=lj.get("ats_after"),
+        match_score=jobs_svc.match_score(db, user, job) if user is not None and job is not None else None,
+        source=lj.get("source", "profile"), source_name=lj.get("filename"),
         created_at=tr.created_at, free_rebuild_until=svc.free_until(tr),
     )
 
@@ -39,6 +43,15 @@ def start(data: TailorIn, user: CurrentUser = Depends(get_current_user), db: Ses
     return _out(db, svc.create(db, u, _uuid(data.job_id), data.pages, data.template))
 
 
+@router.post("/upload", response_model=TailorOut, status_code=201)
+async def start_from_upload(file: UploadFile, job_id: str = Form(max_length=40), pages: int = Form(1, ge=1, le=2),
+                            user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Tailor an uploaded PDF/DOCX for one job, without changing the profile."""
+    data = await file.read(5 * 1024 * 1024 + 1)
+    u = ensure_user(db, user.id, user.email)
+    return _out(db, svc.create_from_upload(db, u, _uuid(job_id), pages, data, file.filename or ""))
+
+
 @router.get("/quota", response_model=QuotaOut)
 def quota(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     return svc.quota(db, ensure_user(db, user.id, user.email).id)
@@ -53,7 +66,8 @@ def list_mine(job_id: str | None = Query(default=None, max_length=40),
 
 @router.get("/{tr_id}", response_model=TailorOut)
 def get_one(tr_id: uuid.UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _out(db, svc.get_own(db, ensure_user(db, user.id, user.email), tr_id))
+    u = ensure_user(db, user.id, user.email)
+    return _out(db, svc.get_own(db, u, tr_id), u)
 
 
 @router.post("/{tr_id}/rebuild", response_model=TailorOut)

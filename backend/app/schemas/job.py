@@ -100,6 +100,7 @@ class JobDetail(JobSummary):
     description: str
     editable: bool = False  # added by this user, so title/company/city can be fixed
     closed: bool = False  # no longer listed by its source
+    ats: dict | None = None  # ATS score of the user's profile for this job (services/ats.py)
     source_url: str | None
     skills: list[JobSkillOut]
 

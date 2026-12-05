@@ -11,6 +11,7 @@ import JobDetail from "./pages/JobDetail.jsx";
 import Tailor from "./pages/Tailor.jsx";
 import Resumes from "./pages/Resumes.jsx";
 import AtsCheck from "./pages/AtsCheck.jsx";
+import AtsResume from "./pages/AtsResume.jsx";
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/tailor/:id" element={<Tailor />} />
         <Route path="/resumes" element={<Resumes />} />
         <Route path="/ats" element={<AtsCheck />} />
+        <Route path="/ats-resume" element={<AtsResume />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -20,7 +20,7 @@ export function ResumeRow({ t, compact = false }) {
             </span>}
         <span className="min-w-0 flex-1">
           {!compact && (
-            <span className="block truncate font-medium text-slate-900">{t.job_title || "Job"}{t.company ? ` · ${t.company}` : ""}</span>
+            <span className="block truncate font-medium text-slate-900">{t.job_id ? <>{t.job_title || "Job"}{t.company ? ` · ${t.company}` : ""}</> : "General ATS-friendly resume"}</span>
           )}
           <span className={`block truncate ${compact ? "text-sm text-slate-700" : "text-sm text-slate-500"}`}>
             {when(t.created_at)} · {t.pages || t.pages_requested} page{(t.pages || t.pages_requested) > 1 ? "s" : ""} ·{" "}
@@ -48,7 +48,10 @@ export default function Resumes() {
         <h1 className="text-2xl font-medium text-slate-900">My resumes</h1>
         {quota.data && <span className="text-sm text-slate-500">{quota.data.left} of {quota.data.limit} free left this month</span>}
       </div>
-      <p className="mt-1 text-sm text-slate-500">Every resume you've tailored, newest first. Open one to download or change it.</p>
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm text-slate-500">Every resume you've made, newest first. Open one to download or change it.</p>
+        <Link to="/ats-resume" className="text-sm font-medium text-indigo-600 hover:underline">+ New ATS resume</Link>
+      </div>
       <ul className="mt-6 space-y-3">
         {list.isLoading && <p className="text-sm text-slate-500">Loading...</p>}
         {list.data?.length === 0 && (

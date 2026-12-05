@@ -106,6 +106,8 @@ def extract_task(payload: dict, db: Session) -> dict:
     job = db.get(Job, uuid.UUID(payload["job_id"]))
     if job is None:
         return {"skipped": "job deleted"}
+    if job.analysis_status == "ready":  # already read (e.g. by a tailoring that couldn't wait)
+        return {"skipped": "already read"}
     header = "\n".join(f"{k}: {v}" for k, v in
                        (("Title", job.title), ("Company", job.company), ("Location", job.location)) if v)
     try:

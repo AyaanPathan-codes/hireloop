@@ -290,11 +290,11 @@ def job_terms(job: Job) -> ats.JobTerms:
                         nice=[js.skill.name for js in job.skills if js.importance != "required"])
 
 
-def profile_ats(p: ProfileOut, job: Job) -> dict:
-    """ATS score of the user's profile as it is (no tailoring) for this job: the "before" number."""
+def profile_ats(p: ProfileOut, job: Job | None) -> dict:
+    """ATS score of the user's profile as it is (no tailoring) for this job, or in general: the "before"."""
     prof, _ = engine_profile(p, None, set(), p.skills, set())
     text, bullets = ats.engine_text(prof)
-    return ats.to_dict(ats.score(text, job_terms(job), bullets))
+    return ats.to_dict(ats.score(text, job_terms(job) if job else None, bullets))
 
 
 def missing_required(p: ProfileOut) -> list[dict]:
@@ -305,10 +305,12 @@ def missing_required(p: ProfileOut) -> list[dict]:
 
 # ---- requests ------------------------------------------------------------------------------------
 
-def _get_job(db: Session, user: User, job_id: uuid.UUID) -> Job:
+def _get_job(db: Session, user: User, job_id: uuid.UUID, allow_pending: bool = False) -> Job:
     job = db.scalar(_visible(user.id).where(Job.id == job_id))
     if job is None:
         raise AppError("NOT_FOUND", "Job not found.", 404)
+    if allow_pending and job.analysis_status in ("new", "pending"):
+        return job  # build_task reads it first
     if job.analysis_status != "ready":
         raise AppError("JOB_NOT_READY", "We're still reading this job. Try again in a few seconds.", 409)
     return job
@@ -380,19 +382,42 @@ def _source_layout(db: Session, user: User, source: str) -> dict:
     raise AppError("NOT_FOUND", "Resume not found.", 404)
 
 
-def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str,
-           source: str | None = None) -> TailoredResume:
-    job = _get_job(db, user, job_id)
+_SOURCE_KEYS = ("source", "upload_path", "filename", "parsed")
+
+
+def create(db: Session, user: User, job_id: uuid.UUID | None, pages: int, template: str = "classic",
+           source: str | None = None, upload: tuple[bytes, str] | None = None, carry: dict | None = None,
+           allow_pending: bool = False) -> TailoredResume:
+    """Start a tailored resume. job_id None: a general ATS-friendly resume. Source: the profile (default),
+    an earlier file (source="resume:<id>" | "upload:<id>"), a new file (upload=(bytes, name)), or the source
+    of a resume being redone (carry). Files are used for this resume only; the profile is not changed."""
+    from app.services import resumes
+    from app.services.resume_text import detect_kind
+
+    kind = None
+    if upload is not None:
+        if len(upload[0]) > resumes.MAX_UPLOAD_BYTES:
+            raise AppError("INVALID_UPLOAD", "File is larger than 5 MB.", 400)
+        kind = detect_kind(upload[0], upload[1] or "")
+        if kind is None:
+            raise AppError("INVALID_UPLOAD", "Upload a PDF or DOCX file.", 400)
+    job = _get_job(db, user, job_id, allow_pending) if job_id else None
     layout = {"pinned": []}
-    if source:
+    if carry and carry.get("source") == "upload":
+        layout |= {k: carry[k] for k in _SOURCE_KEYS if k in carry}
+    elif source:
         layout |= {"source": "upload", **_source_layout(db, user, source)}
-    else:
+    elif upload is None:
         _check_profile(db, user)
     _take_quota(db, user)
-    tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template=template, status="building",
-                        layout_json=layout)
+    tr = TailoredResume(user_id=user.id, job_id=job.id if job else None, pages=pages, template=template,
+                        status="building", layout_json=layout)
     db.add(tr)
     db.flush()
+    if upload is not None:
+        path = f"{user.id}/tailored/{tr.id}.source.{kind}"  # never the user's file name
+        storage.save(path, upload[0], resumes.CONTENT_TYPES[kind])
+        tr.layout_json = {**layout, "source": "upload", "upload_path": path, "filename": (upload[1] or "")[-120:]}
     job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
     db.commit()
     return tr
@@ -401,25 +426,7 @@ def create(db: Session, user: User, job_id: uuid.UUID, pages: int, template: str
 def create_from_upload(db: Session, user: User, job_id: uuid.UUID, pages: int, data: bytes,
                        filename: str) -> TailoredResume:
     """Tailor from an uploaded resume, for this job only: the profile is not changed."""
-    from app.services import resumes
-    from app.services.resume_text import detect_kind
-
-    if len(data) > resumes.MAX_UPLOAD_BYTES:
-        raise AppError("INVALID_UPLOAD", "File is larger than 5 MB.", 400)
-    kind = detect_kind(data, filename or "")
-    if kind is None:
-        raise AppError("INVALID_UPLOAD", "Upload a PDF or DOCX file.", 400)
-    job = _get_job(db, user, job_id)
-    _take_quota(db, user)
-    tr = TailoredResume(user_id=user.id, job_id=job.id, pages=pages, template="classic", status="building")
-    db.add(tr)
-    db.flush()
-    path = f"{user.id}/tailored/{tr.id}.source.{kind}"  # never the user's file name
-    storage.save(path, data, resumes.CONTENT_TYPES[kind])
-    tr.layout_json = {"pinned": [], "source": "upload", "upload_path": path, "filename": (filename or "")[-120:]}
-    job_queue.enqueue(db, "build_resume", {"id": str(tr.id)}, user_id=user.id)
-    db.commit()
-    return tr
+    return create(db, user, job_id, pages, upload=(data, filename))
 
 
 def _upload_profile(db: Session, user: User, tr: TailoredResume, payload: dict) -> ProfileOut:
@@ -465,8 +472,8 @@ def rebuild(db: Session, user: User, tr_id: uuid.UUID, pages: int | None, restor
     cut = {c["original"] for c in layout.get("cut", [])}
     pinned = list(dict.fromkeys([*layout.get("pinned", []), *[t for t in restore if t in cut]]))
     if datetime.now(timezone.utc) >= free_until(tr):
-        new = create(db, user, tr.job_id, pages or tr.pages, tr.template)
-        new.layout_json = {"pinned": pinned}
+        new = create(db, user, tr.job_id, pages or tr.pages, tr.template, carry=layout)
+        new.layout_json = {**new.layout_json, "pinned": pinned}
         db.commit()
         return new
     if layout.get("source") != "upload":
@@ -490,7 +497,7 @@ def download_url(db: Session, user: User, tr_id: uuid.UUID, fmt: str, api_base: 
     path = tr.pdf_path if fmt == "pdf" else tr.tex_path
     if tr.status != "ready" or not path:
         raise AppError("NOT_READY", "This resume isn't ready yet.", 409)
-    job = db.get(Job, tr.job_id)
+    job = db.get(Job, tr.job_id) if tr.job_id else None
     name = "_".join(re.findall(r"[A-Za-z0-9]+", f"{user.full_name or 'Resume'} {job.company if job else ''}"))
     return storage.signed_url(path, f"{name or 'Resume'}_Resume.{fmt}", api_base, download=not inline)
 
@@ -502,9 +509,14 @@ def _ai_tailor(job: Job, p: ProfileOut, payload: dict) -> TailorResult | None:
     ids = source_bullets(p)
     if not ids and not p.summary:
         return None
+    general = {"title": p.headline or "the role in the resume's headline", "company": None, "skills": [],
+               "description": "No specific job. Make this resume clear and ATS-friendly for the role above: "
+                              "standard names for each skill, strong action verbs, the most impressive bullets "
+                              "first."}
     text = {
-        "job": {"title": job.title, "company": job.company, "description": (job.description or "")[:JD_CHARS],
-                "skills": [js.skill.name for js in job.skills]},
+        "job": general if job is None else
+        {"title": job.title, "company": job.company, "description": (job.description or "")[:JD_CHARS],
+         "skills": [js.skill.name for js in job.skills]},
         "resume": {"summary": p.summary, "skills": p.skills,
                    "bullets": [{"id": k, "entry": v[0], "text": v[1]} for k, v in ids.items()]},
     }
@@ -513,7 +525,7 @@ def _ai_tailor(job: Job, p: ProfileOut, payload: dict) -> TailorResult | None:
     except llm.LLMError as e:
         if e.retryable and not job_queue.is_last_attempt(payload):
             raise
-        log.warning("tailor_resume AI failed for %s: %s", job.id, e)
+        log.warning("tailor_resume AI failed for %s: %s", job.id if job else "general", e)
         return None
 
 
@@ -538,11 +550,22 @@ def build_task(payload: dict, db: Session) -> dict:
     tr = db.get(TailoredResume, uuid.UUID(payload["id"]))
     if tr is None or tr.status != "building":
         return {"skipped": True}
-    user, job = db.get(User, tr.user_id), db.get(Job, tr.job_id)
-    if user is None or job is None:
+    user = db.get(User, tr.user_id)
+    job = db.get(Job, tr.job_id) if tr.job_id else None
+    if user is None or (tr.job_id and job is None):
         tr.status, tr.error = "failed", "The job was removed."
         db.commit()
         return {"status": "failed"}
+    if job is not None and job.analysis_status != "ready":  # pasted just now: read it first
+        if job.analysis_status in ("new", "pending"):
+            from app.services import jobs as jobs_svc
+            jobs_svc.extract_task({**payload, "job_id": str(job.id)}, db)  # re-raises to retry when busy
+            db.refresh(job)
+        if job.analysis_status != "ready":
+            tr.status, tr.error = "failed", "We couldn't read the job description. Check it and try again."
+            db.commit()
+            return {"status": "failed"}
+    job_skills = [js.skill.name for js in job.skills] if job else []
 
     if (tr.layout_json or {}).get("source") == "upload":
         from app.services.resume_text import UnreadableResume
@@ -568,7 +591,7 @@ def build_task(payload: dict, db: Session) -> dict:
         p = get_profile(db, user)
     ctx_allowed = p.skills  # profile skills, confirmed answers included; declined never
     have = {matching.key(s) for s in ctx_allowed}
-    foreign = {matching.key(js.skill.name) for js in job.skills} - have
+    foreign = {matching.key(s) for s in job_skills} - have
     for s in ctx_allowed:  # implied skills count as theirs too (PostgreSQL -> SQL)
         foreign -= matching.implied(matching.key(s))
 
@@ -577,7 +600,7 @@ def build_task(payload: dict, db: Session) -> dict:
     layout = dict(tr.layout_json or {})
     pinned = set(layout.get("pinned", []))
     changes: dict = {}
-    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, [js.skill.name for js in job.skills], changes)
+    prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, job_skills, changes)
     changes["rewrites"] = [{"before": o, "after": t} for t, o in shown.items() if t != o]
     names = {**{b["text"]: x["role"] for x in prof["experience"] for b in x["bullets"]},
              **{b["text"]: x["name"] for x in prof["projects"] for b in x["bullets"]}}
@@ -600,7 +623,7 @@ def build_task(payload: dict, db: Session) -> dict:
     storage.save(f"{base}.tex", result.tex.encode("utf-8"), "application/x-tex")
     rewritten = sum(1 for t, o in shown.items() if t != o)
     after_text, after_bullets = ats.engine_text(result_profile(prof, result.removed))
-    ats_after = ats.to_dict(ats.score(after_text, job_terms(job), after_bullets))
+    ats_after = ats.to_dict(ats.score(after_text, job_terms(job) if job else None, after_bullets))
     ats_before = profile_ats(p, job)
     tr.pdf_path, tr.tex_path, tr.status, tr.error = f"{base}.pdf", f"{base}.tex", "ready", None
     tr.layout_json = {**layout, "pinned": sorted(pinned), "cut": cut, "pages": result.pages, "fits": result.fits,

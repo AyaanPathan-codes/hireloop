@@ -54,8 +54,12 @@ export default function Tailor() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
-      <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
-      <h1 className="mt-2 text-2xl font-medium text-slate-900">Resume for {d.company || "this job"}</h1>
+      {d.job_id
+        ? <Link to={`/jobs/${d.job_id}`} className="text-sm text-slate-500 hover:text-slate-800">← {d.job_title || "Job"}</Link>
+        : <Link to="/resumes" className="text-sm text-slate-500 hover:text-slate-800">← My resumes</Link>}
+      <h1 className="mt-2 text-2xl font-medium text-slate-900">
+        {d.job_id ? `Resume for ${d.company || d.job_title || "this job"}` : "General ATS-friendly resume"}
+      </h1>
       <p className="text-sm text-slate-500">
         {d.source === "upload" ? `From ${d.source_name || "your upload"}` : "From your profile"} · made {new Date(d.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
       </p>
@@ -109,7 +113,7 @@ export default function Tailor() {
                   : "Same score: your resume already used the job's words."}
               </p>
               <p className="mt-1 text-center text-xs text-slate-500">
-                {d.ats_after.matched.length} of {d.ats_after.matched.length + d.ats_after.missing.length} job skills on your resume
+                {d.job_id ? `${d.ats_after.matched.length} of ${d.ats_after.matched.length + d.ats_after.missing.length} job skills on your resume` : "General check: no job to compare with"}
                 {d.match_score != null && <> · skill match <span className="font-medium text-slate-700">{d.match_score}%</span></>}
               </p>
               {d.ats_after.missing?.length > 0 && (
@@ -131,13 +135,13 @@ export default function Tailor() {
 
           {d.status === "ready" && (
             <div className="rounded-xl border border-slate-200 p-4 text-sm">
-              <h2 className="font-medium text-slate-900">What we changed for this job</h2>
+              <h2 className="font-medium text-slate-900">{d.job_id ? "What we changed for this job" : "What we changed"}</h2>
               {!d.tailored && (
                 <p className="mt-2 text-amber-700">The AI was busy, so this was built from your profile as it is. Rebuild to try again.</p>
               )}
               <Changes changes={d.changes} />
               <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-500">
-                <li>Bullets ordered by how much they matter for this job</li>
+                <li>{d.job_id ? "Bullets ordered by how much they matter for this job" : "Strongest bullets first"}</li>
                 <li>{d.pages} page{d.pages > 1 ? "s" : ""}{d.fits === false ? " (still too long: add fewer bullets per entry)" : ""} · {d.cut.length ? `${d.cut.length} bullet${d.cut.length > 1 ? "s" : ""} cut to fit` : "nothing cut"}</li>
               </ul>
               {d.warning && <p className="mt-2 text-amber-700">{d.warning}</p>}

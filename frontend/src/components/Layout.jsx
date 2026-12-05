@@ -23,6 +23,9 @@ export default function Layout() {
           <NavLink to="/jobs" className={linkClass}>
             Jobs
           </NavLink>
+          <NavLink to="/ats-resume" className={linkClass}>
+            ATS resume
+          </NavLink>
           <NavLink to="/resumes" className={linkClass}>
             My resumes
           </NavLink>

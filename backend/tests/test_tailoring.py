@@ -397,3 +397,38 @@ def test_recommended_pages():
     assert rec(J(experience_label="fresher", experience_min_years=0), 2.5)[0] == 2  # 2+ years yourself
     assert rec(J(experience_label="fresher", experience_min_years=0), 0.5) [0] == 1
     assert rec(J(experience_label="junior", experience_min_years=1), None)[0] == 1
+
+
+def test_quick_ats_resume_from_pasted_jd(client, auth, db_session, fake):
+    import uuid as _uuid
+    client.put("/api/v1/profile", json=PROFILE, headers=auth)
+    r = client.post("/api/v1/tailor/quick", data={"job_description": JD, "pages": "1"}, headers=auth)
+    assert r.status_code == 201, r.text
+    t = r.json()
+    assert t["job_id"] and t["status"] == "building"
+    # the build runs before the queued job reading: it reads the job itself, once
+    s = db_session()
+    assert tailoring.build_task({"id": t["id"]}, s)["status"] == "ready"
+    run_all(db_session)
+    assert fake["calls"].count("extract_job") == 1
+    out = client.get(f"/api/v1/tailor/{t['id']}", headers=auth).json()
+    assert out["ats_after"]["missing"] == ["Kubernetes"] and out["job_title"]
+    jobs = client.get("/api/v1/jobs?source=mine", headers=auth).json()
+    assert any(j["id"] == t["job_id"] for j in jobs["items"])  # saved to the user's jobs too
+    assert s.get(TailoredResume, _uuid.UUID(t["id"])).job_id is not None
+    short = client.post("/api/v1/tailor/quick", data={"job_description": "too short"}, headers=auth)
+    assert short.status_code == 422
+
+
+def test_quick_general_ats_resume(client, auth, db_session, fake):
+    client.put("/api/v1/profile", json=PROFILE, headers=auth)
+    t = client.post("/api/v1/tailor/quick", data={"pages": "1"}, headers=auth).json()
+    assert t["job_id"] is None
+    run_all(db_session)
+    out = client.get(f"/api/v1/tailor/{t['id']}", headers=auth).json()
+    assert out["status"] == "ready", out["error"]
+    assert out["ats_after"]["matched"] == [] and [c["name"] for c in out["ats_after"]["checks"]][0] == "Standard sections"
+    assert out["match_score"] is None and out["job_title"] is None
+    assert any(x["id"] == t["id"] for x in client.get("/api/v1/tailor", headers=auth).json())
+    link = client.get(f"/api/v1/tailor/{t['id']}/download?format=pdf", headers=auth)
+    assert link.status_code == 200

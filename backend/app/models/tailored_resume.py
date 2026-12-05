@@ -16,7 +16,9 @@ class TailoredResume(Timestamped, Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    job_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    # null: a general ATS-friendly resume, not for one job
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("jobs.id", ondelete="CASCADE"), index=True,
+                                                     nullable=True)
     template: Mapped[str] = mapped_column(String(30), default="classic")
     pages: Mapped[int] = mapped_column(Integer, default=1)  # asked for: 1 or 2
     # {"pinned": [bullet ids put back by the user], "cut": [...], "rewrites": {...}, "pages": n, "warning": ..}

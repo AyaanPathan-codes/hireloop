@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { checkAts } from "../api/ats.js";
 import { AtsChecks, AtsRing } from "../components/AtsMeter.jsx";
 
@@ -94,6 +95,10 @@ export default function AtsCheck() {
                 </div>
               )}
               <div className="mt-4 border-t border-slate-100 pt-3"><AtsChecks ats={r} open /></div>
+              <Link to="/ats-resume" state={{ jd: r.with_job ? jd : "" }}
+                className="mt-4 block rounded-md bg-indigo-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-indigo-700">
+                {r.with_job ? "Make an ATS-friendly resume for this job →" : "Make an ATS-friendly resume →"}
+              </Link>
             </div>
           )}
         </section>

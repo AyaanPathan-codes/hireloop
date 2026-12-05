@@ -7,6 +7,7 @@ from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import CurrentUser, get_current_user
 from app.models import Job, TailoredResume
+from app.schemas.job import ManualJobIn
 from app.schemas.tailor import LinkOut, QuotaOut, RebuildIn, SourceOut, TailorIn, TailorOut
 from app.services import jobs as jobs_svc
 from app.services import tailoring as svc
@@ -16,10 +17,10 @@ router = APIRouter(prefix="/tailor", tags=["tailoring"])
 
 
 def _out(db: Session, tr: TailoredResume, user=None) -> TailorOut:
-    job = db.get(Job, tr.job_id)
+    job = db.get(Job, tr.job_id) if tr.job_id else None
     lj = tr.layout_json or {}
     return TailorOut(
-        id=str(tr.id), job_id=str(tr.job_id), job_title=job.title if job else None,
+        id=str(tr.id), job_id=str(tr.job_id) if tr.job_id else None, job_title=job.title if job else None,
         company=job.company if job else None, status=tr.status, error=tr.error, pages_requested=tr.pages,
         pages=lj.get("pages"), fits=lj.get("fits"), cut=lj.get("cut", []), pinned=lj.get("pinned", []),
         warning=lj.get("warning"), tailored=lj.get("tailored"), rewritten=lj.get("rewritten", 0),
@@ -50,6 +51,29 @@ async def start_from_upload(file: UploadFile, job_id: str = Form(max_length=40),
     data = await file.read(5 * 1024 * 1024 + 1)
     u = ensure_user(db, user.id, user.email)
     return _out(db, svc.create_from_upload(db, u, _uuid(job_id), pages, data, file.filename or ""))
+
+
+@router.post("/quick", response_model=TailorOut, status_code=201)
+async def quick(job_description: str = Form("", max_length=20_000), job_title: str = Form("", max_length=300),
+                company: str = Form("", max_length=200), source: str = Form("", max_length=60),
+                pages: int = Form(1, ge=1, le=2), file: UploadFile | None = None,
+                user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """ATS resume in one step: a pasted job description (saved to the user's jobs) or none for a general
+    ATS-friendly resume, from the profile, a saved resume (source) or a new file."""
+    u = ensure_user(db, user.id, user.email)
+    upload = None
+    if file is not None and file.filename:
+        upload = (await file.read(5 * 1024 * 1024 + 1), file.filename)
+    job_id = None
+    jd = job_description.strip()
+    if jd:
+        if len(jd) < 50:
+            raise AppError("VALIDATION_ERROR", "The job description is too short. Paste all of it.", 422)
+        job = jobs_svc.create_manual(db, u, ManualJobIn(description=jd, title=job_title.strip() or None,
+                                                         company=company.strip() or None))
+        job_id = job.id
+    tr = svc.create(db, u, job_id, pages, source=source.strip() or None, upload=upload, allow_pending=True)
+    return _out(db, tr, u)
 
 
 @router.get("/sources", response_model=list[SourceOut])

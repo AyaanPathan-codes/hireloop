@@ -101,6 +101,8 @@ class JobDetail(JobSummary):
     editable: bool = False  # added by this user, so title/company/city can be fixed
     closed: bool = False  # no longer listed by its source
     ats: dict | None = None  # ATS score of the user's profile for this job (services/ats.py)
+    recommended_pages: int = 1  # resume length to suggest for this job (tailoring.recommended_pages)
+    pages_reason: str = ""
     source_url: str | None
     skills: list[JobSkillOut]
 

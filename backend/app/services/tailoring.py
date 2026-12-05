@@ -272,6 +272,19 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
     return profile, shown_to_original
 
 
+def recommended_pages(job: Job, years: float | None) -> tuple[int, str]:
+    """Suggested resume length: 2 pages for mid or senior roles (or jobs asking 3+ years) and for people with
+    2+ years of experience; otherwise 1 page, the norm for freshers and juniors in India."""
+    years = float(years or 0)
+    if job.experience_label in ("mid", "senior"):
+        return 2, f"Recommended for {job.experience_label}-level roles."
+    if (job.experience_min_years or 0) >= 3:
+        return 2, f"Recommended: this job asks for {job.experience_min_years:g}+ years."
+    if years >= 2:
+        return 2, f"Recommended: you have {years:g}+ years of experience."
+    return 1, "Recommended for freshers and junior roles: recruiters read one page."
+
+
 def job_terms(job: Job) -> ats.JobTerms:
     return ats.JobTerms(required=[js.skill.name for js in job.skills if js.importance == "required"],
                         nice=[js.skill.name for js in job.skills if js.importance != "required"])

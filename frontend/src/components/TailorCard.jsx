@@ -7,7 +7,8 @@ import { ResumeRow } from "../pages/Resumes.jsx";
 // Job page: make a tailored resume for this job from the profile or an uploaded file,
 // and list the ones already made for it.
 export default function TailorCard({ job }) {
-  const [pages, setPages] = useState(1);
+  const rec = job.recommended_pages ?? 1;
+  const [pages, setPages] = useState(rec);
   const [source, setSource] = useState("profile"); // profile | new | "resume:<id>" | "upload:<id>"
   const [file, setFile] = useState(null);
   const fileInput = useRef(null);
@@ -74,10 +75,16 @@ export default function TailorCard({ job }) {
       <div className="mt-1 inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm" role="group" aria-label="Pages">
         {[1, 2].map((n) => (
           <button key={n} type="button" onClick={() => setPages(n)} className={seg(pages === n)}>
-            {n} page{n > 1 ? "s" : ""}
+            {n} page{n > 1 ? "s" : ""}{n === rec && <span className="ml-1 text-[10px] opacity-70">★</span>}
           </button>
         ))}
       </div>
+      {job.pages_reason && (
+        <p className={`mt-1 text-xs ${pages === rec ? "text-slate-500" : "text-amber-700"}`}>
+          ★ {rec} page{rec > 1 ? "s" : ""}: {job.pages_reason}
+          {pages !== rec && " You picked a different length."}
+        </p>
+      )}
 
       <button
         onClick={() => start.mutate()}

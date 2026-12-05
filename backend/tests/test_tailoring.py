@@ -386,3 +386,14 @@ def test_changes_recorded_and_tailor_from_earlier_source(client, auth, db_sessio
     assert fake["calls"].count("parse_resume") == parses  # already read: no AI call
     bad = client.post("/api/v1/tailor", json={"job_id": jid, "source": f"upload:{tid}"}, headers=auth)
     assert bad.status_code == 404  # a profile resume isn't a file source
+
+
+def test_recommended_pages():
+    from types import SimpleNamespace as J
+    rec = tailoring.recommended_pages
+    assert rec(J(experience_label="senior", experience_min_years=5), 0)[0] == 2
+    assert rec(J(experience_label="mid", experience_min_years=None), 0)[0] == 2
+    assert rec(J(experience_label="unknown", experience_min_years=3), 0)[0] == 2
+    assert rec(J(experience_label="fresher", experience_min_years=0), 2.5)[0] == 2  # 2+ years yourself
+    assert rec(J(experience_label="fresher", experience_min_years=0), 0.5) [0] == 1
+    assert rec(J(experience_label="junior", experience_min_years=1), None)[0] == 1

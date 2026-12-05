@@ -23,7 +23,25 @@ def answer(db: Session, user_id: uuid.UUID, data: SkillConfirmIn) -> SkillAnswer
     elif us.source != "resume":
         us.source, us.evidence = data.decision, data.evidence
     db.commit()
-    return SkillAnswerOut(skill=skill.name, source=us.source, evidence=us.evidence)
+    return SkillAnswerOut(skill_id=str(skill.id), skill=skill.name, source=us.source, evidence=us.evidence)
+
+
+def list_answers(db: Session, user_id: uuid.UUID) -> list[SkillAnswerOut]:
+    rows = db.scalars(select(UserSkill).where(UserSkill.user_id == user_id,
+                                              UserSkill.source.in_(("confirmed", "declined"))))
+    out = [SkillAnswerOut(skill_id=str(us.skill_id), skill=us.skill.name, source=us.source, evidence=us.evidence)
+           for us in rows]
+    return sorted(out, key=lambda a: (a.source != "confirmed", a.skill.lower()))
+
+
+def forget(db: Session, user_id: uuid.UUID, skill_id: uuid.UUID) -> bool:
+    """Undo an answer: the question can be asked again. Skills on the resume/profile are not touched."""
+    us = db.get(UserSkill, (user_id, skill_id))
+    if us is None or us.source not in ("confirmed", "declined"):
+        return False
+    db.delete(us)
+    db.commit()
+    return True
 
 
 def load(db: Session, user_id: uuid.UUID) -> tuple[dict[str, str], set[str]]:

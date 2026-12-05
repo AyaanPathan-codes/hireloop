@@ -194,6 +194,7 @@ Auth: every endpoint except `/health` and `/webhooks/razorpay` needs `Authorizat
 
 **Skill confirmation**
 - `POST /skills/confirm` with `{skill, decision: "confirmed"|"declined", evidence}`. For `confirmed`, `evidence` is required.
+- `GET /skills/answers` (confirmed and declined skills), `DELETE /skills/answers/{skill_id}` (undo: the question is asked again; `resume` skills are not touched). Shown on the Profile page as "Your skill answers".
 
 **Tailoring**
 - `POST /tailor` with `{job_id, pages: 1|2, template: "classic"}`. Checks the balance and free quota, deducts 1 credit, creates `tailored_resumes` with status `building`, and queues `build_resume`. Returns the id.

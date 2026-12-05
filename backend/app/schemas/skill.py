@@ -24,6 +24,7 @@ class SkillConfirmIn(BaseModel):
 
 
 class SkillAnswerOut(BaseModel):
+    skill_id: str | None = None
     skill: str
     source: str  # resume | confirmed | declined
     evidence: str | None = None

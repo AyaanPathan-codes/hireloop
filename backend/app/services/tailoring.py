@@ -7,6 +7,8 @@ Core rules enforced here, not only in the prompt:
 - rule 6 (free plan): FREE_TAILORS per calendar month, counted on the server under a row lock.
 """
 import copy
+import difflib
+import unicodedata
 import json
 import logging
 import re
@@ -37,7 +39,8 @@ JD_CHARS = 6000
 class TailorBullet(BaseModel):
     id: str
     priority: int = Field(default=50, ge=0, le=100)
-    text: str = ""
+    change: str = "none"  # job_words | result_first | job_focus_first | stronger_verb | none
+    text: str | None = None  # None: the original is kept
 
 
 class TailorSkillGroup(BaseModel):
@@ -96,17 +99,74 @@ def source_bullets(p: ProfileOut) -> dict[str, tuple[str, str]]:
     return out
 
 
-def safe_rewrite(original: str, rewrite: str, foreign_skills: set[str]) -> str:
-    """Core rule 2: keep the rewrite only if it adds no number and no skill the user doesn't have."""
-    new = (rewrite or "").strip()
+_ODD_SPACES = str.maketrans({"\u202f": " ", "\u00a0": " ", "\u2009": " ", "\u2011": "-", "\u2010": "-"})
+
+
+def _same_words(text: str) -> list[str]:
+    """Words of a bullet for comparing: no bold marks, odd spaces, case or end punctuation."""
+    t = unicodedata.normalize("NFKC", text.replace("**", "")).translate(_ODD_SPACES).lower()
+    return re.findall(r"[a-z0-9+#%./-]+", t.rstrip(". "))
+
+
+def word_diff(before: str, after: str) -> list[list[str]]:
+    """[[op, text]] with op "=", "-" or "+", word by word, for showing a rewrite."""
+    a = unicodedata.normalize("NFKC", before.replace("**", "")).translate(_ODD_SPACES).split()
+    b = unicodedata.normalize("NFKC", after.replace("**", "")).translate(_ODD_SPACES).split()
+    out: list[list[str]] = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=[w.lower() for w in a], b=[w.lower() for w in b],
+                                                      autojunk=False).get_opcodes():
+        if op == "equal":
+            out.append(["=", " ".join(b[j1:j2])])
+        else:
+            if i2 > i1:
+                out.append(["-", " ".join(a[i1:i2])])
+            if j2 > j1:
+                out.append(["+", " ".join(b[j1:j2])])
+    return out
+
+
+def safe_rewrite(original: str, rewrite: str | None, foreign_skills: set[str], keep_numbers: bool = True) -> str:
+    """Core rule 2: keep the rewrite only if it adds no number and no skill the user doesn't have.
+    Also keep the original when the rewrite is not a real change (only spacing, case, bold or punctuation)
+    or only drops words: that is not tailoring and loses detail."""
+    new = (rewrite or "").strip().translate(_ODD_SPACES)
     if not new or len(new) > 400 or new.count("**") % 2:
         return original
-    if not _numbers(_plain(new)) <= _numbers(original):
+    old_w, new_w = _same_words(original), _same_words(new)
+    if old_w == new_w or not (set(new_w) - set(old_w)):
+        return original
+    numbers, before = _numbers(_plain(new)), _numbers(original)
+    if not numbers <= before or (keep_numbers and numbers != before):  # no new number; bullets lose none
         return original
     added = matching._ngrams(_plain(new)) - matching._ngrams(original)
     if added & foreign_skills:
         return original
+    if _new_claims(original, new):
+        return original
     return new
+
+
+# A rewrite may move a result to the front, but not claim one the bullet doesn't make:
+# "Implemented a Razorpay workflow" must not become "Reduced payment time by implementing ...".
+_CLAIMS = {
+    "less": ("reduc", "cut", "lower", "decreas", "minimi", "shrank", "shrunk", "trimm", "slash"),
+    "more": ("improv", "increas", "boost", "rais", "enhanc", "grew", "grow", "doubl", "tripl", "maximi"),
+    "speed": ("faster", "speed", "sped", "quick", "latenc", "time", "throughput", "performan", "efficien"),
+}
+
+
+def _claim_kinds(text: str) -> set[str]:
+    words = re.findall(r"[a-z]+", text.lower())
+    return {kind for kind, stems in _CLAIMS.items() for w in words if w.startswith(stems)}
+
+
+def _new_claims(original: str, new: str) -> set[str]:
+    """Kinds of claim (less / more / speed) the rewrite makes that the original doesn't."""
+    before = _claim_kinds(original)
+    added = _claim_kinds(_plain(new)) - before
+    if before & {"less", "more"}:  # it already states a result: "improved time to 30 ms" = "cut time to 30 ms"
+        added -= {"less", "more"}
+    return added
 
 
 _VERSION = re.compile(r"\d[\d.x+]*$")
@@ -213,7 +273,7 @@ def engine_profile(p: ProfileOut, ai: TailorResult | None, pinned: set[str],
 
     summary = p.summary
     if summary and ai and ai.summary:
-        summary = safe_rewrite(summary, ai.summary, foreign_skills)
+        summary = safe_rewrite(summary, ai.summary, foreign_skills, keep_numbers=False)
 
     # Skill rows: the AI's grouping, filtered to the user's own skills; anything it left out goes last.
     names, lookup = display_skills(list(allowed_skills), list(job_skills))
@@ -633,10 +693,11 @@ def build_task(payload: dict, db: Session) -> dict:
     else:
         p = get_profile(db, user)
     ctx_allowed = p.skills  # profile skills, confirmed answers included; declined never
-    have = {matching.key(s) for s in ctx_allowed}
-    foreign = {matching.key(s) for s in job_skills} - have
-    for s in ctx_allowed:  # implied skills count as theirs too (PostgreSQL -> SQL)
-        foreign -= matching.implied(matching.key(s))
+    # Job skills the user doesn't have, under any of the names the skills section uses for theirs
+    # ("Microservices" is their "Micro Services Architecture"), or through another skill (PostgreSQL -> SQL).
+    have_forms = set().union(*(_forms(s) for s in ctx_allowed)) if ctx_allowed else set()
+    implied = set().union(*(matching.implied(matching.key(s)) for s in ctx_allowed)) if ctx_allowed else set()
+    foreign = {matching.key(j) for j in job_skills if not (_forms(j) & have_forms)} - implied
 
     _latex_on_path()
     ai = _ai_tailor(job, p, payload)
@@ -644,7 +705,7 @@ def build_task(payload: dict, db: Session) -> dict:
     pinned = set(layout.get("pinned", []))
     changes: dict = {}
     prof, shown = engine_profile(p, ai, pinned, ctx_allowed, foreign, job_skills, changes)
-    changes["rewrites"] = [{"before": o, "after": t} for t, o in shown.items() if t != o]
+    changes["rewrites"] = [{"before": o, "after": t, "diff": word_diff(o, t)} for t, o in shown.items() if t != o]
     names = {**{b["text"]: x["role"] for x in prof["experience"] for b in x["bullets"]},
              **{b["text"]: x["name"] for x in prof["projects"] for b in x["bullets"]}}
     try:

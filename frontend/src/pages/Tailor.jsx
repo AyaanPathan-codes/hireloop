@@ -241,11 +241,25 @@ function Changes({ changes }) {
       {rewrites.length > 0 && (
         <div>
           <p className="text-xs font-medium text-slate-700">{rewrites.length} bullet{rewrites.length > 1 ? "s" : ""} reworded (same facts)</p>
+          <p className="text-[11px] text-slate-400"><span className="rounded bg-emerald-100 px-0.5 text-emerald-900">added</span> <span className="text-red-400 line-through">removed</span></p>
           <ul className="mt-1 space-y-2">
             {shown.map((r) => (
-              <li key={r.before} className="text-xs">
-                <p className="text-slate-400 line-through">{r.before}</p>
-                <p className="text-slate-800">{r.after}</p>
+              <li key={r.before} className="text-xs leading-relaxed text-slate-700">
+                {r.diff ? (
+                  r.diff.map(([op, text], i) => (
+                    <span key={i}>
+                      {i > 0 && " "}
+                      {op === "=" ? text
+                        : op === "+" ? <span className="rounded bg-emerald-100 px-0.5 text-emerald-900">{text}</span>
+                        : <span className="text-red-400 line-through">{text}</span>}
+                    </span>
+                  ))
+                ) : (
+                  <>
+                    <p className="text-slate-400 line-through">{r.before}</p>
+                    <p className="text-slate-800">{r.after}</p>
+                  </>
+                )}
               </li>
             ))}
           </ul>

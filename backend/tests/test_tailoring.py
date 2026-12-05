@@ -40,7 +40,7 @@ PARSED = {  # an uploaded resume, as the parse_resume AI returns it
 AI = {
     "summary": "Backend developer who built 3 Spring Boot services, now targeting Java backend roles.",
     "bullets": [
-        {"id": "e0.0", "priority": 95, "text": "Built **15 REST APIs** with Spring Boot and PostgreSQL"},  # ok
+        {"id": "e0.0", "priority": 95, "text": "Developed **15 REST APIs** in Spring Boot backed by PostgreSQL"},  # ok
         {"id": "e0.1", "priority": 40, "text": "Wrote 200 unit tests with JUnit"},  # adds a number: rejected
         {"id": "e0.2", "priority": 10, "text": "Fixed bugs"},
         {"id": "p0.0", "priority": 90, "text": "Cut redirect latency from 120 ms to 35 ms with Redis caching"},
@@ -465,3 +465,36 @@ def test_generated_files_are_not_kept(client, auth, db_session, fake):
     tr.pdf_path = tr.tex_path = tr.files_until = None
     s.commit()
     assert client.get(f"/api/v1/tailor/{tid}/download?format=pdf", headers=auth).status_code == 410
+
+
+def test_tiny_edits_are_not_rewrites():
+    o = "Implemented Redis caching, improving average API response time to 30 ms."
+    s = tailoring.safe_rewrite
+    assert s(o, "Implemented Redis caching, improving average API response time to 30 ms", set()) == o  # odd space
+    assert s(o, "implemented **Redis** caching, improving average API response time to 30 ms", set()) == o  # case, bold
+    assert s(o, "Implemented Redis caching, improving API response time to 30 ms", set()) == o  # only dropped a word
+    good = "Cut average API response time to **30 ms** by implementing Redis caching"
+    assert s(o, good, set()) == good
+    assert s(o, None, set()) == o  # AI: no real improvement
+    d = tailoring.word_diff(o, good)
+    assert ["+", "Cut"] in d and any(op == "=" for op, _ in d)
+
+
+def test_rewrite_must_keep_every_number():
+    o = "Reduced URL redirection latency from 120 ms to 35 ms using Redis caching"
+    assert tailoring.safe_rewrite(o, "Cut URL redirection latency to 35 ms using Redis caching", set()) == o
+    ok = "Cut URL redirection latency from 120 ms to 35 ms with Redis caching"
+    assert tailoring.safe_rewrite(o, ok, set()) == ok
+
+
+def test_rewrite_cannot_claim_a_new_result():
+    s = tailoring.safe_rewrite
+    o = "Implemented a complete Razorpay payment workflow with webhook verification to upgrade users to Premium"
+    assert s(o, "Reduced payment processing time by integrating Razorpay webhook verification to upgrade users to Premium",
+             set()) == o
+    o2 = "Reduced URL latency from 120 ms to 35 ms using Redis caching"
+    ok = "Cut URL latency from 120 ms to 35 ms with Redis caching"
+    assert s(o2, ok, set()) == ok  # same kind of claim, moved or reworded: fine
+    o3 = "Configured CI/CD pipelines, cutting release time from 15 minutes to 7 minutes"
+    ok3 = "Cut release time from 15 minutes to 7 minutes by configuring CI/CD pipelines"
+    assert s(o3, ok3, set()) == ok3

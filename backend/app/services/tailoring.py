@@ -492,11 +492,54 @@ def list_own(db: Session, user: User, job_id: uuid.UUID | None) -> list[Tailored
     return list(db.scalars(stmt.order_by(TailoredResume.created_at.desc()).limit(50)))
 
 
+def _save_files(db: Session, tr: TailoredResume, pdf: bytes, tex: str) -> None:
+    """Cache the generated files for a short time (they are not kept: see cleanup_files)."""
+    base = f"{tr.user_id}/tailored/{tr.id}"
+    storage.save(f"{base}.pdf", pdf, "application/pdf")
+    storage.save(f"{base}.tex", tex.encode("utf-8"), "application/x-tex")
+    tr.pdf_path, tr.tex_path = f"{base}.pdf", f"{base}.tex"
+    tr.files_until = datetime.now(timezone.utc) + timedelta(hours=get_settings().generated_files_hours)
+
+
+def _ensure_files(db: Session, tr: TailoredResume) -> None:
+    """Files gone (deleted after a while): rebuild them from the saved content. Same result, no AI call."""
+    if tr.pdf_path and tr.tex_path:
+        tr.files_until = datetime.now(timezone.utc) + timedelta(hours=get_settings().generated_files_hours)
+        db.commit()
+        return
+    content = (tr.layout_json or {}).get("content")
+    if not content:
+        raise AppError("EXPIRED", "This resume was made before we stopped keeping files. Make it again.", 410)
+    _latex_on_path()
+    try:
+        result = engine.build_resume(copy.deepcopy(content), max_pages=tr.pages, template=tr.template)
+    except (engine.CompileError, FileNotFoundError):
+        raise AppError("BUILD_FAILED", "We couldn't build the PDF. Try again in a moment.", 503)
+    _save_files(db, tr, result.pdf, result.tex)
+    db.commit()
+
+
+def cleanup_files(db: Session, now: datetime | None = None) -> int:
+    """Delete generated PDFs/.tex past files_until. The record (content, scores, changes) stays."""
+    now = now or datetime.now(timezone.utc)
+    from sqlalchemy import and_, or_
+    rows = list(db.scalars(select(TailoredResume).where(or_(
+        TailoredResume.files_until < now,
+        and_(TailoredResume.files_until.is_(None), TailoredResume.pdf_path.is_not(None)),  # made before the cache
+    )).limit(200)))
+    for tr in rows:
+        storage.delete([tr.pdf_path, tr.tex_path])
+        tr.pdf_path = tr.tex_path = tr.files_until = None
+    db.commit()
+    return len(rows)
+
+
 def download_url(db: Session, user: User, tr_id: uuid.UUID, fmt: str, api_base: str, inline: bool) -> str:
     tr = get_own(db, user, tr_id)
-    path = tr.pdf_path if fmt == "pdf" else tr.tex_path
-    if tr.status != "ready" or not path:
+    if tr.status != "ready":
         raise AppError("NOT_READY", "This resume isn't ready yet.", 409)
+    _ensure_files(db, tr)
+    path = tr.pdf_path if fmt == "pdf" else tr.tex_path
     job = db.get(Job, tr.job_id) if tr.job_id else None
     name = "_".join(re.findall(r"[A-Za-z0-9]+", f"{user.full_name or 'Resume'} {job.company if job else ''}"))
     return storage.signed_url(path, f"{name or 'Resume'}_Resume.{fmt}", api_base, download=not inline)
@@ -618,16 +661,15 @@ def build_task(payload: dict, db: Session) -> dict:
             if c == f"{entry}: {text}":
                 cut.append({"entry": entry, "text": text, "original": shown.get(text, text)})
                 break
-    base = f"{user.id}/tailored/{tr.id}"
-    storage.save(f"{base}.pdf", result.pdf, "application/pdf")
-    storage.save(f"{base}.tex", result.tex.encode("utf-8"), "application/x-tex")
+    _save_files(db, tr, result.pdf, result.tex)
     rewritten = sum(1 for t, o in shown.items() if t != o)
     after_text, after_bullets = ats.engine_text(result_profile(prof, result.removed))
     ats_after = ats.to_dict(ats.score(after_text, job_terms(job) if job else None, after_bullets))
     ats_before = profile_ats(p, job)
-    tr.pdf_path, tr.tex_path, tr.status, tr.error = f"{base}.pdf", f"{base}.tex", "ready", None
+    tr.status, tr.error = "ready", None
     tr.layout_json = {**layout, "pinned": sorted(pinned), "cut": cut, "pages": result.pages, "fits": result.fits,
                       "warning": result.warning, "tailored": ai is not None, "rewritten": rewritten,
-                      "ats_before": ats_before, "ats_after": ats_after, "changes": changes}
+                      "ats_before": ats_before, "ats_after": ats_after, "changes": changes,
+                      "content": prof}  # what the PDF is built from: files are rebuilt from it, not kept
     db.commit()
     return {"status": "ready", "pages": result.pages, "cut": len(cut)}

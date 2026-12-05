@@ -432,3 +432,36 @@ def test_quick_general_ats_resume(client, auth, db_session, fake):
     assert any(x["id"] == t["id"] for x in client.get("/api/v1/tailor", headers=auth).json())
     link = client.get(f"/api/v1/tailor/{t['id']}/download?format=pdf", headers=auth)
     assert link.status_code == 200
+
+
+def test_generated_files_are_not_kept(client, auth, db_session, fake):
+    import uuid as _uuid
+    from datetime import timedelta as _td
+    jid = setup_job(client, auth, db_session)
+    tid = tailor(client, auth, jid).json()["id"]
+    run_all(db_session)
+    s = db_session()
+    tr = s.get(TailoredResume, _uuid.UUID(tid))
+    pdf, content = storage.read(tr.pdf_path), tr.layout_json["content"]
+    assert content["experience"] and tr.files_until is not None
+    old_paths = (tr.pdf_path, tr.tex_path)
+
+    assert tailoring.cleanup_files(s, datetime.now(timezone.utc) + _td(hours=2)) == 1
+    s.refresh(tr)
+    assert tr.pdf_path is None and tr.tex_path is None
+    for pth in old_paths:
+        assert not storage._local(pth).exists()  # gone from storage
+    t = client.get(f"/api/v1/tailor/{tid}", headers=auth).json()
+    assert t["status"] == "ready" and t["ats_after"] and t["changes"] is not None  # the record stays
+
+    calls = len(fake["calls"])
+    r = client.get(f"/api/v1/tailor/{tid}/download?format=pdf", headers=auth)
+    assert r.status_code == 200  # rebuilt on demand
+    s.refresh(tr)
+    assert storage.read(tr.pdf_path) == pdf and len(fake["calls"]) == calls  # same resume, no AI call
+    assert tailoring.cleanup_files(s) == 0  # fresh copy is kept for a while
+
+    tr.layout_json = {k: v for k, v in tr.layout_json.items() if k != "content"}
+    tr.pdf_path = tr.tex_path = tr.files_until = None
+    s.commit()
+    assert client.get(f"/api/v1/tailor/{tid}/download?format=pdf", headers=auth).status_code == 410

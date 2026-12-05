@@ -80,7 +80,9 @@ export default function Tailor() {
           {d.status === "ready" && (
             preview.data
               ? <iframe title="Resume preview" src={preview.data.url} className="h-[80vh] w-full rounded-xl border border-slate-200" />
-              : <div className="h-96 rounded-xl border border-slate-200" />
+              : preview.isError
+                ? <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{preview.error.message}</div>
+                : <div className="flex h-96 items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-400">Preparing your PDF...</div>
           )}
         </section>
 
